@@ -44,6 +44,41 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     }
   }, [setRegion])
 
+  const spawnBorderWindow = useCallback(
+    (captureRegion: RegionCoords) => {
+      try {
+        const win = new WebviewWindow('recording-border', {
+          url: '/recording-border',
+          transparent: true,
+          decorations: false,
+          alwaysOnTop: true,
+          skipTaskbar: true,
+          x: captureRegion.x,
+          y: captureRegion.y,
+          width: captureRegion.width,
+          height: captureRegion.height,
+        })
+
+        // Ignore cursor events so the border is fully click-through
+        win.once('tauri://created', () => {
+          void win.setIgnoreCursorEvents(true)
+        })
+      } catch {
+        // Border is cosmetic — log but don't block recording
+      }
+    },
+    []
+  )
+
+  const closeBorderWindow = useCallback(async () => {
+    try {
+      const win = await WebviewWindow.getByLabel('recording-border')
+      await win?.close()
+    } catch {
+      // Window may already be closed
+    }
+  }, [])
+
   const handleStart = useCallback(async () => {
     if (!region) return
     setError(null)
@@ -51,12 +86,13 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     try {
       const response = await startSession({ region, fps, alias: alias || undefined })
       setSessionId(response.session_id)
+      spawnBorderWindow(region)
     } catch (err) {
       setError(`启动失败: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setIsStarting(false)
     }
-  }, [region, fps, alias, setSessionId])
+  }, [region, fps, alias, setSessionId, spawnBorderWindow])
 
   const handleStop = useCallback(async () => {
     if (!sessionId) return
@@ -65,12 +101,13 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     try {
       await stopSession(sessionId)
       setSessionId(null)
+      await closeBorderWindow()
     } catch (err) {
       setError(`停止失败: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setIsStopping(false)
     }
-  }, [sessionId, setSessionId])
+  }, [sessionId, setSessionId, closeBorderWindow])
 
   return (
     <div className="flex flex-col gap-3">

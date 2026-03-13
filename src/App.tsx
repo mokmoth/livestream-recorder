@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import RegionSelector from './components/RegionOverlay/RegionSelector'
+import RecordingBorder from './components/StreamPanel/RecordingBorder'
 import StreamPanel from './components/StreamPanel/StreamPanel'
 
 const queryClient = new QueryClient({
@@ -12,12 +13,15 @@ const queryClient = new QueryClient({
 })
 
 function AppContent() {
-  const isRegionSelector =
-    typeof window !== 'undefined' &&
-    window.location.pathname === '/region-selector'
+  const pathname =
+    typeof window !== 'undefined' ? window.location.pathname : ''
 
-  if (isRegionSelector) {
+  if (pathname === '/region-selector') {
     return <RegionSelector />
+  }
+
+  if (pathname === '/recording-border') {
+    return <RecordingBorder />
   }
 
   return (
