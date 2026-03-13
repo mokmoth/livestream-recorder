@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
 from api.health import router as health_router
+from api.session import router as session_router
 
 
 def _stdin_shutdown_listener() -> None:
@@ -50,6 +51,7 @@ app.add_middleware(
 )
 
 app.include_router(health_router)
+app.include_router(session_router)
 
 
 if __name__ == "__main__":

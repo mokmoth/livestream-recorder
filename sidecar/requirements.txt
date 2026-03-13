@@ -6,3 +6,4 @@ mss>=9.0
 pillow>=11.0
 numpy>=2.0
 loguru>=0.7
+psutil>=5.9
