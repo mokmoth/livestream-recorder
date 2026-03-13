@@ -1,0 +1,34 @@
+"""Pydantic models for session configuration and status."""
+
+from enum import Enum
+
+from pydantic import BaseModel
+
+
+class SessionState(str, Enum):
+    """Lifecycle states for a recording session."""
+
+    idle = "idle"
+    recording = "recording"
+    stopping = "stopping"
+    error = "error"
+
+
+class SessionConfig(BaseModel):
+    """Configuration provided by the user when starting a session."""
+
+    region: dict  # Expected keys: left, top, width, height
+    fps: int
+    alias: str = ""
+
+
+class SessionStatus(BaseModel):
+    """Current runtime status of a session."""
+
+    session_id: str
+    state: SessionState
+    started_at: float | None = None
+    duration_seconds: float = 0.0
+    file_size_bytes: int = 0
+    cpu_percent: float = 0.0
+    error_message: str | None = None
