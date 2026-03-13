@@ -1,7 +1,17 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import RegionSelector from './components/RegionOverlay/RegionSelector'
+import StreamPanel from './components/StreamPanel/StreamPanel'
 
-function App() {
-  // Check if this window is the region selector overlay
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+})
+
+function AppContent() {
   const isRegionSelector =
     typeof window !== 'undefined' &&
     window.location.pathname === '/region-selector'
@@ -18,13 +28,16 @@ function App() {
         </h1>
       </header>
       <div className="p-6">
-        {/* StreamPanel placeholder — implemented below in Plan 03 Task 2 */}
-        <p className="text-gray-500 text-sm">
-          Stream monitoring panels will appear here.
-        </p>
+        <StreamPanel />
       </div>
     </main>
   )
 }
 
-export default App
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AppContent />
+    </QueryClientProvider>
+  )
+}
