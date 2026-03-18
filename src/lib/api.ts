@@ -1,4 +1,4 @@
-import { RegionCoords, SessionStatusResponse } from '../stores/sessionStore'
+import { AiStatsResponse, RegionCoords, SessionStatusResponse } from '../stores/sessionStore'
 
 const SIDECAR_URL = 'http://127.0.0.1:8008'
 
@@ -63,4 +63,16 @@ export async function fetchSessionStatus(
   })
 
   return handleResponse<SessionStatusResponse>(response)
+}
+
+export async function fetchAiStats(
+  sessionId: string
+): Promise<AiStatsResponse> {
+  const response = await fetch(
+    `${SIDECAR_URL}/session/${sessionId}/ai-stats`
+  ).catch((err: unknown) => {
+    throw new Error(`Failed to connect to sidecar: ${err instanceof Error ? err.message : String(err)}`)
+  })
+
+  return handleResponse<AiStatsResponse>(response)
 }

@@ -14,6 +14,18 @@ export interface SessionStatusResponse {
   file_size_bytes: number
   cpu_percent: number
   error_message: string | null
+  // AI stats — present once AI modules are active (optional for backward compat)
+  stt_status?: string
+  screenshot_count?: number
+  danmaku_count?: number
+}
+
+export interface AiStatsResponse {
+  session_id: string
+  stt_status: string  // none|pending|processing|complete|error
+  transcript_segments: number
+  screenshot_count: number
+  danmaku_count: number
 }
 
 interface SessionStore {

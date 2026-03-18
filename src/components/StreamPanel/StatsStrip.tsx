@@ -2,6 +2,10 @@ interface StatsStripProps {
   duration: number
   fileSize: number
   cpuPercent: number
+  // AI stats — optional, shown only when provided
+  screenshotCount?: number
+  danmakuCount?: number
+  sttStatus?: string
 }
 
 function formatDuration(seconds: number): string {
@@ -20,10 +24,25 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`
 }
 
+const STT_STATUS_LABELS: Record<string, string> = {
+  none: '无',
+  pending: '等待中',
+  processing: '处理中',
+  complete: '完成',
+  error: '错误',
+}
+
+function formatSttStatus(status: string): string {
+  return STT_STATUS_LABELS[status] ?? status
+}
+
 export default function StatsStrip({
   duration,
   fileSize,
   cpuPercent,
+  screenshotCount,
+  danmakuCount,
+  sttStatus,
 }: StatsStripProps) {
   return (
     <div
@@ -48,6 +67,30 @@ export default function StatsStrip({
           {cpuPercent.toFixed(1)}%
         </span>
       </div>
+      {screenshotCount !== undefined && (
+        <div className="flex items-center gap-1.5">
+          <span className="text-gray-500">截图</span>
+          <span className="font-mono font-medium text-gray-100">
+            {screenshotCount}
+          </span>
+        </div>
+      )}
+      {danmakuCount !== undefined && (
+        <div className="flex items-center gap-1.5">
+          <span className="text-gray-500">弹幕</span>
+          <span className="font-mono font-medium text-gray-100">
+            {danmakuCount}
+          </span>
+        </div>
+      )}
+      {sttStatus !== undefined && (
+        <div className="flex items-center gap-1.5">
+          <span className="text-gray-500">转写</span>
+          <span className="font-mono font-medium text-gray-100">
+            {formatSttStatus(sttStatus)}
+          </span>
+        </div>
+      )}
     </div>
   )
 }

@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
+from api.ai_stats import router as ai_stats_router
 from api.health import router as health_router
 from api.session import router as session_router
 
@@ -30,11 +31,29 @@ def _stdin_shutdown_listener() -> None:
     sys.exit(0)
 
 
+def _warmup_ocr() -> None:
+    """Pre-load PaddleOCR model in a background thread during sidecar startup.
+
+    This avoids 2-4 second startup latency on first session start.
+    Runs in a daemon thread so it does not block the lifespan handler.
+    """
+    try:
+        from ai.danmaku.ocr_scanner import warmup
+        warmup()
+        logger.info("PaddleOCR warmup complete")
+    except Exception as exc:
+        logger.warning("PaddleOCR warmup failed (non-fatal): {}", exc)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Start the stdin listener thread then yield for request handling."""
+    """Start the stdin listener and OCR warmup threads, then yield for request handling."""
     listener = threading.Thread(target=_stdin_shutdown_listener, daemon=True)
     listener.start()
+
+    warmup_thread = threading.Thread(target=_warmup_ocr, daemon=True, name="ocr-warmup")
+    warmup_thread.start()
+
     logger.info("Sidecar started, listening on 127.0.0.1:8008")
     yield
     logger.info("Sidecar shutting down")
@@ -52,6 +71,7 @@ app.add_middleware(
 
 app.include_router(health_router)
 app.include_router(session_router)
+app.include_router(ai_stats_router)
 
 
 if __name__ == "__main__":
