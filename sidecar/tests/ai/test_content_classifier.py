@@ -24,19 +24,34 @@ def _make_ppt_frame(h: int = 480, w: int = 640) -> np.ndarray:
 
 
 def _make_product_frame(h: int = 480, w: int = 640) -> np.ndarray:
-    """Synthetic product display: colorful object on neutral background."""
-    # Neutral gray background
-    frame = np.full((h, w, 4), 180, dtype=np.uint8)
+    """Synthetic product display: colorful scene with warm/saturated tones.
+
+    Simulates a product showcase where the majority of the frame
+    contains saturated colors (e.g., product photos, colorful backgrounds).
+    """
+    frame = np.zeros((h, w, 4), dtype=np.uint8)
     frame[:, :, 3] = 255
 
-    # Warm-colored product region in center (orange-ish in BGR)
+    # Fill ~60% of the frame with saturated warm colors (product + background)
+    # Top portion: warm orange background
+    mid_y = int(h * 0.6)
+    frame[:mid_y, :, 0] = 40    # B low
+    frame[:mid_y, :, 1] = 120   # G moderate
+    frame[:mid_y, :, 2] = 230   # R high
+
+    # Bottom portion: slightly different warm tone
+    frame[mid_y:, :, 0] = 60
+    frame[mid_y:, :, 1] = 80
+    frame[mid_y:, :, 2] = 200
+
+    # Neutral center product region (different from border)
     cy, cx = h // 2, w // 2
     rh, rw = h // 3, w // 3
     y0, y1 = cy - rh // 2, cy + rh // 2
     x0, x1 = cx - rw // 2, cx + rw // 2
-    frame[y0:y1, x0:x1, 0] = 30   # B low
-    frame[y0:y1, x0:x1, 1] = 100  # G moderate
-    frame[y0:y1, x0:x1, 2] = 220  # R high (warm/saturated)
+    frame[y0:y1, x0:x1, 0] = 80
+    frame[y0:y1, x0:x1, 1] = 160
+    frame[y0:y1, x0:x1, 2] = 240
 
     return frame
 
