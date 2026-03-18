@@ -32,3 +32,7 @@ class SessionStatus(BaseModel):
     file_size_bytes: int = 0
     cpu_percent: float = 0.0
     error_message: str | None = None
+    stt_status: str = "none"  # none|pending|processing|complete|error
+    stt_error: str | None = None
+    screenshot_count: int = 0
+    danmaku_count: int = 0
