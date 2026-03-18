@@ -1,5 +1,6 @@
 import { useSessionStore } from '../../stores/sessionStore'
 import { useSessionStatus } from '../../hooks/useSessionStatus'
+import { useAiStats } from '../../hooks/useAiStats'
 import StatusBadge from './StatusBadge'
 import CaptureControls from './CaptureControls'
 import StatsStrip from './StatsStrip'
@@ -9,6 +10,7 @@ type SessionState = 'idle' | 'recording' | 'processing' | 'error'
 export default function StreamPanel() {
   const { region, sessionId } = useSessionStore()
   const { data: statusData } = useSessionStatus(sessionId)
+  const { data: aiStats } = useAiStats(sessionId)
 
   const status: SessionState = statusData?.state ?? 'idle'
   const isRecording = status === 'recording'
@@ -38,6 +40,9 @@ export default function StreamPanel() {
             duration={statusData.duration_seconds}
             fileSize={statusData.file_size_bytes}
             cpuPercent={statusData.cpu_percent}
+            screenshotCount={aiStats?.screenshot_count}
+            danmakuCount={aiStats?.danmaku_count}
+            sttStatus={aiStats?.stt_status}
           />
         </div>
       )}

@@ -11,9 +11,20 @@ const mockUseSessionStatus = vi.fn(() => ({
   error: null as Error | null,
 }))
 
+// Mock the useAiStats hook
+const mockUseAiStats = vi.fn(() => ({
+  data: undefined as import('../../stores/sessionStore').AiStatsResponse | undefined,
+  isLoading: false,
+  error: null as Error | null,
+}))
+
 vi.mock('../../hooks/useSessionStatus', () => ({
   useSessionStatus: (...args: Parameters<typeof import('../../hooks/useSessionStatus').useSessionStatus>) =>
     mockUseSessionStatus(...args),
+}))
+
+vi.mock('../../hooks/useAiStats', () => ({
+  useAiStats: (...args: unknown[]) => mockUseAiStats(...args),
 }))
 
 // Mock Tauri APIs
@@ -37,6 +48,7 @@ vi.mock('../../lib/api', () => ({
   startSession: vi.fn(),
   stopSession: vi.fn(),
   fetchSessionStatus: vi.fn(),
+  fetchAiStats: vi.fn(),
 }))
 
 function createWrapper() {
@@ -58,6 +70,11 @@ describe('StreamPanel', () => {
     })
     mockUseSessionStatus.mockReturnValue({
       data: null,
+      isLoading: false,
+      error: null,
+    })
+    mockUseAiStats.mockReturnValue({
+      data: undefined,
       isLoading: false,
       error: null,
     })
@@ -118,6 +135,18 @@ describe('StreamPanel', () => {
       error: null,
     })
 
+    mockUseAiStats.mockReturnValue({
+      data: {
+        session_id: 'sess-1',
+        stt_status: 'pending',
+        transcript_segments: 0,
+        screenshot_count: 3,
+        danmaku_count: 12,
+      },
+      isLoading: false,
+      error: null,
+    })
+
     useSessionStore.setState({
       region: { x: 0, y: 0, width: 1280, height: 720 },
       sessionId: 'sess-1',
@@ -127,6 +156,52 @@ describe('StreamPanel', () => {
 
     render(<StreamPanel />, { wrapper: createWrapper() })
     expect(screen.getByTestId('stats-strip')).toBeDefined()
+    expect(screen.getByText('3')).toBeDefined()
+    expect(screen.getByText('12')).toBeDefined()
+    expect(screen.getByText('等待中')).toBeDefined()
+  })
+
+  it('shows AI stats in StatsStrip during recording', () => {
+    mockUseSessionStatus.mockReturnValue({
+      data: {
+        session_id: 'sess-2',
+        state: 'recording',
+        duration_seconds: 120.0,
+        file_size_bytes: 2097152,
+        cpu_percent: 30.0,
+        error_message: null,
+      },
+      isLoading: false,
+      error: null,
+    })
+
+    mockUseAiStats.mockReturnValue({
+      data: {
+        session_id: 'sess-2',
+        stt_status: 'processing',
+        transcript_segments: 5,
+        screenshot_count: 7,
+        danmaku_count: 25,
+      },
+      isLoading: false,
+      error: null,
+    })
+
+    useSessionStore.setState({
+      region: { x: 0, y: 0, width: 1920, height: 1080 },
+      sessionId: 'sess-2',
+      fps: 15,
+      alias: '',
+    })
+
+    render(<StreamPanel />, { wrapper: createWrapper() })
+    expect(screen.getByTestId('stats-strip')).toBeDefined()
+    // Verify screenshot count
+    expect(screen.getByText('7')).toBeDefined()
+    // Verify danmaku count
+    expect(screen.getByText('25')).toBeDefined()
+    // Verify STT status label for 'processing'
+    expect(screen.getByText('处理中')).toBeDefined()
   })
 
   it('does not show StatsStrip when idle', () => {
