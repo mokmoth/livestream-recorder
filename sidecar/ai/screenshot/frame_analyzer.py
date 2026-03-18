@@ -4,6 +4,8 @@ import cv2
 import numpy as np
 from skimage.metrics import structural_similarity as ssim
 
+from .content_classifier import classify_frame
+
 # Exclude 10% from each horizontal edge — danmaku tends to fly across full width
 ROI_X_MARGIN = 0.10
 
@@ -83,9 +85,5 @@ class FrameAnalyzer:
         return self._classify(frame_bgra)
 
     def _classify(self, frame_bgra: np.ndarray) -> str:
-        """Classify the type of change detected.
-
-        Phase 2 MVP: returns 'scene_change' for all detected changes.
-        MobileNetV3/CLIP classifier added in Plan 03 to distinguish PPT vs product.
-        """
-        return "scene_change"
+        """Classify the type of visual change using heuristic content analysis."""
+        return classify_frame(frame_bgra)
