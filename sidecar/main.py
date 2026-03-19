@@ -11,7 +11,9 @@ from loguru import logger
 
 from api.ai_stats import router as ai_stats_router
 from api.health import router as health_router
+from api.report import router as report_router
 from api.session import router as session_router
+from api.sessions import router as sessions_router
 
 
 def _stdin_shutdown_listener() -> None:
@@ -72,6 +74,8 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(session_router)
 app.include_router(ai_stats_router)
+app.include_router(sessions_router)
+app.include_router(report_router)
 
 
 if __name__ == "__main__":

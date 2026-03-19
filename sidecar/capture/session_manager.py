@@ -1,11 +1,14 @@
 """Session lifecycle manager: per-session state machine with capture orchestration."""
 
+import json
 import logging
 import os
 import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -14,9 +17,11 @@ import psutil
 from ai.danmaku.danmaku_manager import DanmakuManager
 from ai.screenshot.screenshot_manager import ScreenshotManager
 from ai.stt.transcriber import transcribe_audio
+from ai.summarizer.llm_client import generate_summary
 from capture.audio_capture import start_audio_capture, stop_audio_capture
 from capture.ffmpeg_writer import FFmpegWriter
 from capture.screen_capture import ScreenCaptureLoop
+from config import get_config
 from models.session import SessionConfig, SessionState, SessionStatus
 from storage.file_store import get_default_base_dir, get_session_dir
 
@@ -41,6 +46,9 @@ class _SessionRecord:
     stt_status: str = "none"  # none|pending|processing|complete|error
     stt_error: Optional[str] = None
     stt_thread: Optional[threading.Thread] = None
+    summary_status: str = "none"  # none|pending|processing|complete|error
+    summary_error: Optional[str] = None
+    summary_thread: Optional[threading.Thread] = None
     screenshot_manager: Optional[ScreenshotManager] = None
     danmaku_manager: Optional[DanmakuManager] = None
     # Intentional mutable shared reference: zero-copy latest frame for danmaku scanner.
@@ -209,6 +217,10 @@ class SessionManager:
         )
         self._sessions[session_id] = idle
 
+        # Write session_meta.json to session directory for history browser.
+        # Use immutable pattern: read existing data (if any), create new dict, write.
+        self._write_session_meta(record, idle)
+
         # Spawn background daemon thread for post-session STT.
         # IMPORTANT: store thread reference BEFORE calling start() to avoid the race
         # where the thread finishes and updates stt_status before we do the final
@@ -265,6 +277,23 @@ class SessionManager:
             record = self._get_record(session_id)
             self._sessions[session_id] = dataclasses.replace(record, stt_status="complete")
             logger.info("STT complete for session %s", session_id)
+
+            # Auto-trigger summary if API key is configured
+            cfg = get_config()
+            if cfg.llm_api_key:
+                record = self._get_record(session_id)
+                summary_thread = threading.Thread(
+                    target=self._run_post_session_summary,
+                    args=(session_id, session_dir),
+                    daemon=True,
+                    name=f"Summary-{session_id}",
+                )
+                # Store thread reference BEFORE start() — same thread-before-start pattern
+                self._sessions[session_id] = dataclasses.replace(
+                    record, summary_status="pending", summary_thread=summary_thread
+                )
+                summary_thread.start()
+
         except Exception as exc:
             record = self._get_record(session_id)
             self._sessions[session_id] = dataclasses.replace(
@@ -272,9 +301,76 @@ class SessionManager:
             )
             logger.error("STT failed for session %s: %s", session_id, exc)
 
+    def _run_post_session_summary(self, session_id: str, session_dir: str) -> None:
+        """Background thread: run LLM summary after STT completes.
+
+        Status transitions (immutable record replacements):
+          pending → processing → complete (on success)
+          pending → processing → error (on failure)
+        """
+        import dataclasses
+
+        record = self._get_record(session_id)
+        self._sessions[session_id] = dataclasses.replace(record, summary_status="processing")
+        logger.info("Summary processing started for session %s", session_id)
+
+        try:
+            result = generate_summary(session_dir)
+
+            # Write summary.json to session directory
+            summary_path = Path(session_dir) / "summary.json"
+            summary_path.write_text(result.model_dump_json(indent=2), encoding="utf-8")
+            logger.info("Summary written to %s", summary_path)
+
+            record = self._get_record(session_id)
+            self._sessions[session_id] = dataclasses.replace(record, summary_status="complete")
+            logger.info("Summary complete for session %s", session_id)
+
+        except Exception as exc:
+            record = self._get_record(session_id)
+            self._sessions[session_id] = dataclasses.replace(
+                record, summary_status="error", summary_error=str(exc)
+            )
+            logger.error("Summary failed for session %s: %s", session_id, exc)
+
     # ------------------------------------------------------------------
     # Private helpers
     # ------------------------------------------------------------------
+
+    def _write_session_meta(
+        self, original: "_SessionRecord", idle: "_SessionRecord"
+    ) -> None:
+        """Write session_meta.json to the session directory on stop.
+
+        Immutable pattern: read existing meta (if any), create new dict, write file.
+        """
+        session_dir = Path(idle.session_dir)
+        meta_path = session_dir / "session_meta.json"
+
+        # Read existing data (if present) as base, then overlay with current values
+        existing: dict = {}
+        if meta_path.exists():
+            try:
+                existing = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                pass
+
+        duration = time.monotonic() - idle.session_start
+        stopped_at = datetime.now(timezone.utc).isoformat()
+
+        new_meta = {
+            **existing,
+            "session_id": idle.session_id,
+            "dir_name": session_dir.name,
+            "duration_seconds": round(duration, 3),
+            "stopped_at": stopped_at,
+        }
+
+        try:
+            meta_path.write_text(json.dumps(new_meta, indent=2), encoding="utf-8")
+            logger.debug("Wrote session_meta.json for session %s", idle.session_id)
+        except OSError as exc:
+            logger.error("Failed to write session_meta.json for %s: %s", idle.session_id, exc)
 
     def _generate_session_id(self) -> str:
         """Generate a unique session ID using timestamp + UUID fragment."""
@@ -324,6 +420,8 @@ class SessionManager:
             error_message=record.error_message,
             stt_status=record.stt_status,
             stt_error=record.stt_error,
+            summary_status=record.summary_status,
+            summary_error=record.summary_error,
             screenshot_count=screenshot_count,
             danmaku_count=danmaku_count,
         )
