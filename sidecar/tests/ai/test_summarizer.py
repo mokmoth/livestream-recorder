@@ -102,7 +102,6 @@ class TestSummaryResultModel:
 class TestAppConfig:
     def test_get_config_returns_appconfig_with_defaults(self, tmp_path):
         """get_config creates config.json with defaults if not exists."""
-        from ai.summarizer.llm_client import generate_summary  # noqa: F401  (triggers import)
         from config import get_config, AppConfig
 
         config_path = tmp_path / "config.json"
