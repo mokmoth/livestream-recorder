@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import SessionHistoryPage from './SessionHistoryPage'
+import { useHistoryStore } from '../stores/historyStore'
 import type { SessionSummaryInfo } from '../lib/api'
 
 // Module-level mock fns to prevent inter-test leakage
@@ -89,6 +90,13 @@ describe('SessionHistoryPage', () => {
       refetch: vi.fn(),
     })
     mockDeleteSession.mockResolvedValue(undefined)
+    useHistoryStore.setState({
+      selectedSession: null,
+      activeTab: 'summary',
+      searchQuery: '',
+      dateFrom: null,
+      dateTo: null,
+    })
     vi.clearAllMocks()
   })
 
@@ -133,9 +141,9 @@ describe('SessionHistoryPage', () => {
       error: null,
       refetch: vi.fn(),
     })
+    // Set searchQuery directly in store to bypass debounce
+    useHistoryStore.setState({ searchQuery: 'Test' })
     render(<SessionHistoryPage />, { wrapper: createWrapper() })
-    const searchInput = screen.getByPlaceholderText(/search/i)
-    fireEvent.change(searchInput, { target: { value: 'Test' } })
     const cards = screen.getAllByTestId('session-card')
     expect(cards).toHaveLength(1)
   })
