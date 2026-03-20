@@ -14,6 +14,8 @@ from api.health import router as health_router
 from api.report import router as report_router
 from api.session import router as session_router
 from api.sessions import router as sessions_router
+from search.search_index import SearchIndex
+from storage.file_store import get_default_base_dir
 
 
 def _stdin_shutdown_listener() -> None:
@@ -31,6 +33,19 @@ def _stdin_shutdown_listener() -> None:
         pass
     logger.info("Stdin closed, exiting...")
     sys.exit(0)
+
+
+# Module-level search index instance, accessible by sessions.py via import
+search_index = SearchIndex(get_default_base_dir())
+
+
+def _build_search_index() -> None:
+    """Build the FTS5 search index in a background thread at startup."""
+    try:
+        search_index.build()
+        logger.info("Search index build complete")
+    except Exception as exc:
+        logger.warning("Search index build failed (non-fatal): {}", exc)
 
 
 def _warmup_ocr() -> None:
@@ -55,6 +70,9 @@ async def lifespan(app: FastAPI):
 
     warmup_thread = threading.Thread(target=_warmup_ocr, daemon=True, name="ocr-warmup")
     warmup_thread.start()
+
+    index_thread = threading.Thread(target=_build_search_index, daemon=True, name="search-index")
+    index_thread.start()
 
     logger.info("Sidecar started, listening on 127.0.0.1:8008")
     yield

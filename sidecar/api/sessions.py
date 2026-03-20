@@ -1,12 +1,12 @@
-"""FastAPI router for session history endpoints (list, delete)."""
+"""FastAPI router for session history endpoints (list, search, delete)."""
 
 import shutil
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from loguru import logger
 
-from models.report import SessionSummaryInfo
+from models.report import SearchResult, SessionSummaryInfo
 from storage.file_store import get_default_base_dir, list_sessions
 
 router = APIRouter(prefix="/sessions", tags=["history"])
@@ -23,6 +23,24 @@ async def get_sessions() -> list[SessionSummaryInfo]:
     sessions = list_sessions(base_dir)
     logger.debug("GET /sessions → {} sessions found", len(sessions))
     return sessions
+
+
+@router.get("/search", response_model=list[SearchResult])
+async def search_sessions(
+    q: str = Query(..., min_length=1, description="Search keyword"),
+    date_from: str | None = Query(None, description="Start date filter (YYYY-MM-DD)"),
+    date_to: str | None = Query(None, description="End date filter (YYYY-MM-DD)"),
+) -> list[SearchResult]:
+    """
+    Full-text search across all session transcripts and danmaku.
+
+    Uses SQLite FTS5 with unicode61 tokenizer for Chinese character support.
+    """
+    from main import search_index as _search_index
+
+    results = _search_index.search(q, date_from=date_from, date_to=date_to)
+    logger.debug("GET /sessions/search?q={} → {} results", q, len(results))
+    return [SearchResult(**r) for r in results]
 
 
 @router.delete("/{dir_name}", status_code=204)

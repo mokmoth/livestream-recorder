@@ -37,6 +37,15 @@ class SessionSummaryInfo(BaseModel):
     thumbnail_path: str | None
 
 
+class SearchResult(BaseModel):
+    """A single search result from the FTS5 index."""
+
+    session_id: str
+    event_type: str
+    text: str
+    timestamp_sec: float
+
+
 class ReportResponse(BaseModel):
     """Full report for a single session: merged timeline + optional LLM summary."""
 
