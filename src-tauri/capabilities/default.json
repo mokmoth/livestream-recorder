@@ -11,6 +11,10 @@
     "shell:allow-stdin-write",
     "core:window:allow-create",
     "core:event:allow-emit",
-    "core:event:allow-listen"
+    "core:event:allow-listen",
+    "dialog:allow-save",
+    "fs:default",
+    "fs:allow-write-file",
+    "fs:allow-read-file"
   ]
 }
