@@ -149,7 +149,7 @@ export async function fetchReport(dirName: string): Promise<ReportResponse> {
 
 export async function deleteSession(dirName: string): Promise<void> {
   const response = await fetch(
-    `${SIDECAR_URL}/session/${encodeURIComponent(dirName)}`,
+    `${SIDECAR_URL}/sessions/${encodeURIComponent(dirName)}`,
     { method: 'DELETE' }
   ).catch((err: unknown) => {
     throw new Error(`Failed to connect to sidecar: ${err instanceof Error ? err.message : String(err)}`)
