@@ -9,18 +9,13 @@ import type { SessionSummaryInfo } from '../lib/api'
 function convertThumbnail(path: string | null): string | null {
   if (!path) return null
   try {
-    // Dynamic import not available synchronously; use global if present
-    const convertFileSrc = (window as Record<string, unknown>).__TAURI_INTERNALS__
-      ? (() => {
-          // eslint-disable-next-line @typescript-eslint/no-require-imports
-          const mod = require('@tauri-apps/api/core')
-          return mod.convertFileSrc
-        })()
-      : (p: string) => `asset://${p}`
-    return convertFileSrc(path)
+    if ('__TAURI_INTERNALS__' in window) {
+      return `asset://localhost/${encodeURIComponent(path)}`
+    }
   } catch {
-    return `asset://${path}`
+    // fallback
   }
+  return `asset://${path}`
 }
 
 function SkeletonCards() {
