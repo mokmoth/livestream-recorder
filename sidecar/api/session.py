@@ -1,4 +1,4 @@
-"""FastAPI router for session lifecycle endpoints (start, stop, status)."""
+"""FastAPI router for session lifecycle endpoints (start, stop, status, multi-session)."""
 
 from fastapi import APIRouter, HTTPException
 from loguru import logger
@@ -10,7 +10,10 @@ router = APIRouter(prefix="/session", tags=["session"])
 
 
 class _StartRequest(SessionConfig):
-    """Request body for POST /session/start (extends SessionConfig)."""
+    """Request body for POST /session/start (extends SessionConfig).
+
+    Inherits slot_id from SessionConfig (default "slot-1").
+    """
 
 
 @router.post("/start", response_model=SessionStatus)
@@ -18,7 +21,8 @@ async def start_session(request: _StartRequest) -> SessionStatus:
     """
     Start a new recording session.
 
-    Returns 409 Conflict if a session is already recording.
+    Accepts optional slot_id (default "slot-1") for multi-session support.
+    Returns 409 Conflict if slot is already active or max concurrent reached.
     """
     try:
         status = _session_manager.start_session(request)
@@ -29,8 +33,38 @@ async def start_session(request: _StartRequest) -> SessionStatus:
         logger.error("Failed to start session: {}", exc)
         raise HTTPException(status_code=500, detail=f"Failed to start session: {exc}") from exc
 
-    logger.info("Session {} started (state={})", status.session_id, status.state)
+    logger.info(
+        "Session {} started (slot={}, state={})",
+        status.session_id, status.slot_id, status.state,
+    )
     return status
+
+
+@router.post("/stop-all", response_model=list[SessionStatus])
+async def stop_all_sessions() -> list[SessionStatus]:
+    """
+    Stop all currently recording sessions.
+
+    Returns a list of SessionStatus for each stopped session (empty list if none active).
+    """
+    try:
+        statuses = _session_manager.stop_all_sessions()
+    except Exception as exc:
+        logger.error("Failed to stop all sessions: {}", exc)
+        raise HTTPException(status_code=500, detail=f"Failed to stop all sessions: {exc}") from exc
+
+    logger.info("Stopped {} sessions", len(statuses))
+    return statuses
+
+
+@router.get("/active", response_model=list[SessionStatus])
+async def get_active_sessions() -> list[SessionStatus]:
+    """
+    List all currently recording sessions.
+
+    Returns a list of SessionStatus for each active session (empty list if none).
+    """
+    return _session_manager.get_active_sessions()
 
 
 @router.post("/{session_id}/stop", response_model=SessionStatus)
