@@ -146,7 +146,7 @@ def test_ocr_zhubo_yilikai(mock_get_ocr: MagicMock) -> None:
 # ---------------------------------------------------------------------------
 @patch("ai.stream_end.detector._get_ocr")
 def test_mixed_signal_cumulative(mock_get_ocr: MagicMock) -> None:
-    # First 60s: no OCR match (black frames provide signal)
+    # First 60s: black frames (visual signal, no OCR match)
     mock_ocr_instance = MagicMock()
     mock_ocr_instance.ocr.return_value = [[]]
     mock_get_ocr.return_value = mock_ocr_instance
@@ -155,17 +155,19 @@ def test_mixed_signal_cumulative(mock_get_ocr: MagicMock) -> None:
     detector = StreamEndDetector(
         on_stream_end=callback, session_id="s1", confirmation_seconds=120.0
     )
-    # 60 seconds of black frames (black signal, no OCR)
-    for t in range(61):
+    for t in range(60):
         detector.check_frame(_black_frame(), timestamp=float(t))
 
-    # Next 60s: random frames with OCR match (OCR signal, not black/static)
+    # Switch OCR mock to return match BEFORE feeding any non-black frames
+    # so the OCR check at t=60 picks up the new result
     mock_ocr_instance.ocr.return_value = [
         [
             [[[0, 0], [100, 0], [100, 30], [0, 30]], ("直播已结束", 0.95)],
         ]
     ]
-    for t in range(61, 122):
+    # Next 61s: random frames with OCR match — OCR carries signal between checks
+    # Signal is continuous: black(0-59) -> OCR(60-121)
+    for t in range(60, 122):
         frame = _random_frame(seed=t)
         result = detector.check_frame(frame, timestamp=float(t))
     assert result is True
