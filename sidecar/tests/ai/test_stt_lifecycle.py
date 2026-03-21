@@ -1,4 +1,8 @@
-"""Tests for SessionManager post-session STT integration."""
+"""Tests for SessionManager post-session STT integration.
+
+STT now runs via PostProcessingQueue (serial FIFO) rather than direct thread spawn.
+Tests wait for queue processing by polling stt_status or using short sleeps.
+"""
 
 import threading
 import time
@@ -26,49 +30,15 @@ def _make_config() -> SessionConfig:
     )
 
 
-def _make_stopped_manager(tmp_path) -> tuple[SessionManager, str]:
-    """Create a SessionManager with a started then stopped session."""
-    manager = SessionManager()
-    config = _make_config()
-
-    with (
-        patch("capture.session_manager.start_audio_capture") as mock_audio_start,
-        patch("capture.session_manager.stop_audio_capture"),
-        patch("capture.session_manager.ScreenCaptureLoop") as mock_loop_cls,
-        patch("capture.session_manager.FFmpegWriter") as mock_writer_cls,
-        patch("capture.session_manager.get_session_dir") as mock_get_session_dir,
-        patch("capture.session_manager.get_default_base_dir") as mock_base_dir,
-        patch("capture.session_manager.ScreenshotManager"),
-        patch("capture.session_manager.DanmakuManager"),
-    ):
-        # Configure mock session dir to point at tmp_path
-        mock_base_dir.return_value = str(tmp_path)
-        mock_get_session_dir.return_value = tmp_path
-
-        mock_loop = MagicMock()
-        mock_loop_cls.return_value = mock_loop
-        mock_writer = MagicMock()
-        mock_writer_cls.return_value = mock_writer
-        mock_audio_proc = MagicMock()
-        mock_audio_start.return_value = mock_audio_proc
-
-        status = manager.start_session(config)
-        session_id = status.session_id
-
-        # Patch audio_path and session_dir on the internal record
-        record = manager._sessions[session_id]
-        audio_wav = tmp_path / "audio.wav"
-        audio_wav.write_bytes(b"fake_audio")
-
-        import dataclasses
-        updated = dataclasses.replace(
-            record,
-            audio_path=str(audio_wav),
-            session_dir=str(tmp_path),
-        )
-        manager._sessions[session_id] = updated
-
-    return manager, session_id
+def _wait_for_stt(manager, session_id, timeout=5.0):
+    """Poll stt_status until it leaves 'pending' state or timeout."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        status = manager.get_status(session_id)
+        if status.stt_status not in ("pending", "processing"):
+            return status
+        time.sleep(0.05)
+    return manager.get_status(session_id)
 
 
 class TestStopSessionSpawnsSttThread:
@@ -81,7 +51,7 @@ class TestStopSessionSpawnsSttThread:
     @patch("capture.session_manager.start_audio_capture")
     @patch("capture.session_manager.get_session_dir")
     @patch("capture.session_manager.get_default_base_dir")
-    def test_stop_session_spawns_daemon_thread(
+    def test_stop_session_enqueues_stt(
         self,
         mock_base_dir,
         mock_get_session_dir,
@@ -94,7 +64,7 @@ class TestStopSessionSpawnsSttThread:
         mock_danmaku_mgr,
         tmp_path,
     ):
-        """stop_session spawns a daemon thread for post-session STT."""
+        """stop_session enqueues post-processing via PostProcessingQueue."""
         mock_base_dir.return_value = str(tmp_path)
         mock_get_session_dir.return_value = tmp_path
         mock_loop_cls.return_value = MagicMock()
@@ -117,13 +87,9 @@ class TestStopSessionSpawnsSttThread:
 
         manager.stop_session(session_id)
 
-        # Wait for thread to complete
-        record = manager._sessions[session_id]
-        if record.stt_thread is not None:
-            record.stt_thread.join(timeout=5.0)
+        # Wait for queue worker to process
+        _wait_for_stt(manager, session_id)
 
-        # Verify thread is a daemon thread (checked by looking at thread attribute)
-        # (We only check it was spawned — daemon attribute may not be readable after join)
         assert mock_transcribe.called, "transcribe_audio should have been called"
 
     @patch("capture.session_manager.DanmakuManager")
@@ -148,7 +114,7 @@ class TestStopSessionSpawnsSttThread:
         mock_danmaku_mgr,
         tmp_path,
     ):
-        """_run_post_session_stt calls transcribe_audio(audio_path, session_dir)."""
+        """STT callback calls transcribe_audio(audio_path, session_dir)."""
         mock_base_dir.return_value = str(tmp_path)
         mock_get_session_dir.return_value = tmp_path
         mock_loop_cls.return_value = MagicMock()
@@ -170,9 +136,8 @@ class TestStopSessionSpawnsSttThread:
 
         manager.stop_session(session_id)
 
-        stt_thread = manager._sessions[session_id].stt_thread
-        if stt_thread is not None:
-            stt_thread.join(timeout=5.0)
+        # Wait for queue worker to process
+        _wait_for_stt(manager, session_id)
 
         mock_transcribe.assert_called_once_with(str(audio_wav), str(tmp_path))
 
@@ -222,12 +187,8 @@ class TestSttStatusTransitions:
 
         manager.stop_session(session_id)
 
-        # Wait for thread
-        stt_thread = manager._sessions[session_id].stt_thread
-        if stt_thread:
-            stt_thread.join(timeout=5.0)
-
-        final_status = manager.get_status(session_id)
+        # Wait for queue worker to process
+        final_status = _wait_for_stt(manager, session_id)
         assert final_status.stt_status == "complete"
 
     @patch("capture.session_manager.DanmakuManager")
@@ -274,11 +235,8 @@ class TestSttStatusTransitions:
 
         manager.stop_session(session_id)
 
-        stt_thread = manager._sessions[session_id].stt_thread
-        if stt_thread:
-            stt_thread.join(timeout=5.0)
-
-        final_status = manager.get_status(session_id)
+        # Wait for queue worker to process
+        final_status = _wait_for_stt(manager, session_id)
         assert final_status.stt_status == "error"
         assert final_status.stt_error is not None
         assert "STT model failed" in final_status.stt_error
@@ -292,7 +250,7 @@ class TestSttStatusTransitions:
     @patch("capture.session_manager.start_audio_capture")
     @patch("capture.session_manager.get_session_dir")
     @patch("capture.session_manager.get_default_base_dir")
-    def test_stt_status_pending_set_before_thread_starts(
+    def test_stt_status_pending_set_before_processing(
         self,
         mock_base_dir,
         mock_get_session_dir,
@@ -336,7 +294,6 @@ class TestSttStatusTransitions:
         manager.stop_session(session_id)
 
         # At this point stt_status should be "pending" or "processing" (not yet complete)
-        # The thread is either about to start or has just started
         mid_status = manager.get_status(session_id)
         assert mid_status.stt_status in ("pending", "processing"), (
             f"Expected pending/processing before completion, got: {mid_status.stt_status}"
@@ -345,9 +302,8 @@ class TestSttStatusTransitions:
         # Unblock the thread
         barrier.wait(timeout=5)
 
-        stt_thread = manager._sessions[session_id].stt_thread
-        if stt_thread:
-            stt_thread.join(timeout=5.0)
+        # Wait for completion
+        _wait_for_stt(manager, session_id)
 
 
 class TestGetStatusIncludesSttStatus:
@@ -434,10 +390,7 @@ class TestGetStatusIncludesSttStatus:
 
         manager.stop_session(session_id)
 
-        stt_thread = manager._sessions[session_id].stt_thread
-        if stt_thread:
-            stt_thread.join(timeout=5.0)
-
-        final_status = manager.get_status(session_id)
+        # Wait for queue worker to process
+        final_status = _wait_for_stt(manager, session_id)
         assert final_status.stt_status == "error"
         assert final_status.stt_error is not None

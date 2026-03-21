@@ -3,6 +3,7 @@
 import json
 import os
 import threading
+import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch, PropertyMock
 
@@ -383,15 +384,13 @@ class TestSessionManagerSummaryTrigger:
         ):
             manager.stop_session(session_id)
 
-            # Wait for STT thread
-            record = manager._sessions[session_id]
-            if record.stt_thread:
-                record.stt_thread.join(timeout=5.0)
-
-            # Wait for summary thread
-            record = manager._sessions[session_id]
-            if hasattr(record, "summary_thread") and record.summary_thread:
-                record.summary_thread.join(timeout=5.0)
+            # Wait for queue worker to process STT + summary
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                s = manager.get_status(session_id)
+                if s.summary_status in ("complete", "error"):
+                    break
+                time.sleep(0.05)
 
         final_status = manager.get_status(session_id)
         assert final_status.summary_status == "complete", (
@@ -442,9 +441,13 @@ class TestSessionManagerSummaryTrigger:
         ):
             manager.stop_session(session_id)
 
-            record = manager._sessions[session_id]
-            if record.stt_thread:
-                record.stt_thread.join(timeout=5.0)
+            # Wait for queue worker to process STT
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                s = manager.get_status(session_id)
+                if s.stt_status in ("complete", "error"):
+                    break
+                time.sleep(0.05)
 
         assert not mock_gen.called, "generate_summary should NOT be called without API key"
 
@@ -495,13 +498,13 @@ class TestSessionManagerSummaryTrigger:
         ):
             manager.stop_session(session_id)
 
-            record = manager._sessions[session_id]
-            if record.stt_thread:
-                record.stt_thread.join(timeout=5.0)
-
-            record = manager._sessions[session_id]
-            if hasattr(record, "summary_thread") and record.summary_thread:
-                record.summary_thread.join(timeout=5.0)
+            # Wait for queue worker to process STT + summary
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                s = manager.get_status(session_id)
+                if s.summary_status in ("complete", "error"):
+                    break
+                time.sleep(0.05)
 
         final_status = manager.get_status(session_id)
         assert final_status.summary_status == "error"
@@ -557,13 +560,13 @@ class TestSessionManagerSummaryTrigger:
         ):
             manager.stop_session(session_id)
 
-            record = manager._sessions[session_id]
-            if record.stt_thread:
-                record.stt_thread.join(timeout=5.0)
-
-            record = manager._sessions[session_id]
-            if hasattr(record, "summary_thread") and record.summary_thread:
-                record.summary_thread.join(timeout=5.0)
+            # Wait for queue worker to process STT + summary
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                s = manager.get_status(session_id)
+                if s.summary_status in ("complete", "error"):
+                    break
+                time.sleep(0.05)
 
         summary_file = tmp_path / "summary.json"
         assert summary_file.exists(), "summary.json should be written to session_dir"
