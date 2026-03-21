@@ -20,12 +20,14 @@ class SessionConfig(BaseModel):
     region: dict  # Expected keys: left, top, width, height
     fps: int
     alias: str = ""
+    slot_id: str = "slot-1"
 
 
 class SessionStatus(BaseModel):
     """Current runtime status of a session."""
 
     session_id: str
+    slot_id: str = "slot-1"
     state: SessionState
     started_at: float | None = None
     duration_seconds: float = 0.0

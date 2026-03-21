@@ -1,5 +1,6 @@
 """Session lifecycle manager: per-session state machine with capture orchestration."""
 
+import dataclasses
 import json
 import logging
 import os
@@ -20,6 +21,7 @@ from ai.stt.transcriber import transcribe_audio
 from ai.summarizer.llm_client import generate_summary
 from capture.audio_capture import start_audio_capture, stop_audio_capture
 from capture.ffmpeg_writer import FFmpegWriter
+from capture.post_processing_queue import PostProcessingQueue
 from capture.screen_capture import ScreenCaptureLoop
 from config import get_config
 from models.session import SessionConfig, SessionState, SessionStatus
@@ -33,6 +35,7 @@ class _SessionRecord:
     """Internal record for an active or completed session."""
 
     session_id: str
+    slot_id: str
     state: SessionState
     config: SessionConfig
     session_dir: str
@@ -63,6 +66,9 @@ class SessionManager:
     """
     Manages the lifecycle of recording sessions.
 
+    Supports up to MAX_CONCURRENT concurrent recording sessions, each identified
+    by a unique slot_id.
+
     State transitions:
         idle -> recording -> stopping -> idle
         any -> error
@@ -71,8 +77,11 @@ class SessionManager:
     never mutates existing ones.
     """
 
+    MAX_CONCURRENT = 3
+
     def __init__(self) -> None:
         self._sessions: dict[str, _SessionRecord] = {}
+        self._pp_queue = PostProcessingQueue()
 
     # ------------------------------------------------------------------
     # Public API
@@ -83,15 +92,33 @@ class SessionManager:
         Start a new recording session.
 
         Args:
-            config: SessionConfig with region, fps, and optional alias.
+            config: SessionConfig with region, fps, optional alias, and slot_id.
 
         Returns:
             SessionStatus with state=recording.
 
         Raises:
-            RuntimeError: If a session is already in the RECORDING state.
+            RuntimeError: If slot_id is already active or max concurrent reached.
         """
-        self._assert_no_active_recording()
+        slot_id = config.slot_id
+
+        # Validate slot_id not already active
+        for record in self._sessions.values():
+            if record.state == SessionState.recording and record.slot_id == slot_id:
+                raise RuntimeError(
+                    f"Slot {slot_id} already has an active recording "
+                    f"(session {record.session_id})"
+                )
+
+        # Validate max concurrent
+        active_count = sum(
+            1 for r in self._sessions.values()
+            if r.state == SessionState.recording
+        )
+        if active_count >= self.MAX_CONCURRENT:
+            raise RuntimeError(
+                f"Max concurrent sessions ({self.MAX_CONCURRENT}) reached"
+            )
 
         session_id = self._generate_session_id()
         base_dir = get_default_base_dir()
@@ -122,6 +149,7 @@ class SessionManager:
         # Build record before defining on_frame closure so the closure captures it
         record = _SessionRecord(
             session_id=session_id,
+            slot_id=slot_id,
             state=SessionState.recording,
             config=config,
             session_dir=session_dir_str,
@@ -166,20 +194,7 @@ class SessionManager:
         record = self._get_record(session_id)
 
         # Transition to stopping
-        updated = _SessionRecord(
-            session_id=record.session_id,
-            state=SessionState.stopping,
-            config=record.config,
-            session_dir=record.session_dir,
-            video_path=record.video_path,
-            audio_path=record.audio_path,
-            session_start=record.session_start,
-            capture_loop=record.capture_loop,
-            audio_proc=record.audio_proc,
-            video_writer=record.video_writer,
-            screenshot_manager=record.screenshot_manager,
-            danmaku_manager=record.danmaku_manager,
-        )
+        updated = dataclasses.replace(record, state=SessionState.stopping)
         self._sessions[session_id] = updated
 
         # Stop danmaku scanner before capture loop (danmaku needs frames to be available)
@@ -200,19 +215,12 @@ class SessionManager:
         # through on_frame callbacks, which stop naturally when capture_loop stops.
 
         # Transition to idle with STT pending
-        idle = _SessionRecord(
-            session_id=record.session_id,
+        idle = dataclasses.replace(
+            updated,
             state=SessionState.idle,
-            config=record.config,
-            session_dir=record.session_dir,
-            video_path=record.video_path,
-            audio_path=record.audio_path,
-            session_start=record.session_start,
             capture_loop=None,
             audio_proc=None,
             video_writer=None,
-            screenshot_manager=record.screenshot_manager,
-            danmaku_manager=record.danmaku_manager,
             stt_status="pending",
         )
         self._sessions[session_id] = idle
@@ -221,26 +229,15 @@ class SessionManager:
         # Use immutable pattern: read existing data (if any), create new dict, write.
         self._write_session_meta(record, idle)
 
-        # Spawn background daemon thread for post-session STT.
-        # IMPORTANT: store thread reference BEFORE calling start() to avoid the race
-        # where the thread finishes and updates stt_status before we do the final
-        # dict write that would overwrite it with "pending".
-        stt_thread = threading.Thread(
-            target=self._run_post_session_stt,
-            args=(session_id, idle.audio_path, idle.session_dir),
-            daemon=True,
-            name=f"STT-{session_id}",
+        # Enqueue post-processing (STT + summary) via serial queue
+        self._pp_queue.enqueue(
+            session_id,
+            idle.audio_path,
+            idle.session_dir,
+            self._run_post_session_stt,
         )
 
-        import dataclasses as _dc
-        with_thread = _dc.replace(idle, stt_thread=stt_thread)
-        self._sessions[session_id] = with_thread
-
-        # Start thread AFTER storing the record — thread will overwrite stt_status
-        # to "processing" then "complete"/"error" via _run_post_session_stt.
-        stt_thread.start()
-
-        return self._to_status(with_thread)
+        return self._to_status(idle)
 
     def get_status(self, session_id: str) -> SessionStatus:
         """
@@ -258,15 +255,32 @@ class SessionManager:
         record = self._get_record(session_id)
         return self._to_status(record)
 
+    def get_active_sessions(self) -> list[SessionStatus]:
+        """Return a list of all currently recording sessions."""
+        return [
+            self._to_status(record)
+            for record in self._sessions.values()
+            if record.state == SessionState.recording
+        ]
+
+    def stop_all_sessions(self) -> list[SessionStatus]:
+        """Stop all currently recording sessions and return their statuses."""
+        active_ids = [
+            record.session_id
+            for record in self._sessions.values()
+            if record.state == SessionState.recording
+        ]
+        return [self.stop_session(sid) for sid in active_ids]
+
     def _run_post_session_stt(self, session_id: str, audio_path: str, session_dir: str) -> None:
-        """Background thread: run STT transcription after session stops.
+        """Post-processing callback: run STT transcription after session stops.
+
+        Called by PostProcessingQueue worker thread (serial execution).
 
         Status transitions (immutable record replacements):
-          pending → processing → complete (on success)
-          pending → processing → error (on failure)
+          pending -> processing -> complete (on success)
+          pending -> processing -> error (on failure)
         """
-        import dataclasses
-
         # Transition to processing
         record = self._get_record(session_id)
         self._sessions[session_id] = dataclasses.replace(record, stt_status="processing")
@@ -281,18 +295,7 @@ class SessionManager:
             # Auto-trigger summary if API key is configured
             cfg = get_config()
             if cfg.llm_api_key:
-                record = self._get_record(session_id)
-                summary_thread = threading.Thread(
-                    target=self._run_post_session_summary,
-                    args=(session_id, session_dir),
-                    daemon=True,
-                    name=f"Summary-{session_id}",
-                )
-                # Store thread reference BEFORE start() — same thread-before-start pattern
-                self._sessions[session_id] = dataclasses.replace(
-                    record, summary_status="pending", summary_thread=summary_thread
-                )
-                summary_thread.start()
+                self._run_post_session_summary(session_id, session_dir)
 
         except Exception as exc:
             record = self._get_record(session_id)
@@ -302,16 +305,18 @@ class SessionManager:
             logger.error("STT failed for session %s: %s", session_id, exc)
 
     def _run_post_session_summary(self, session_id: str, session_dir: str) -> None:
-        """Background thread: run LLM summary after STT completes.
+        """Run LLM summary after STT completes.
+
+        Called inline from _run_post_session_stt (already in queue worker thread).
 
         Status transitions (immutable record replacements):
-          pending → processing → complete (on success)
-          pending → processing → error (on failure)
+          none -> pending -> processing -> complete (on success)
+          none -> pending -> processing -> error (on failure)
         """
-        import dataclasses
-
         record = self._get_record(session_id)
-        self._sessions[session_id] = dataclasses.replace(record, summary_status="processing")
+        self._sessions[session_id] = dataclasses.replace(
+            record, summary_status="processing"
+        )
         logger.info("Summary processing started for session %s", session_id)
 
         try:
@@ -378,14 +383,6 @@ class SessionManager:
         uid = uuid.uuid4().hex[:8]
         return f"{ts}-{uid}"
 
-    def _assert_no_active_recording(self) -> None:
-        """Raise RuntimeError if any session is currently recording."""
-        for record in self._sessions.values():
-            if record.state == SessionState.recording:
-                raise RuntimeError(
-                    f"Session {record.session_id} is already recording"
-                )
-
     def _get_record(self, session_id: str) -> _SessionRecord:
         """Return the record or raise KeyError."""
         try:
@@ -412,6 +409,7 @@ class SessionManager:
 
         return SessionStatus(
             session_id=record.session_id,
+            slot_id=record.slot_id,
             state=record.state,
             started_at=record.session_start,
             duration_seconds=duration,
