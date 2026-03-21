@@ -18,6 +18,9 @@ export interface SessionStatusResponse {
   stt_status?: string
   screenshot_count?: number
   danmaku_count?: number
+  // Auto-stop fields
+  auto_stopped?: boolean
+  auto_stop_time?: number | null
 }
 
 export interface AiStatsResponse {

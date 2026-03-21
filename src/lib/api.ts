@@ -229,6 +229,20 @@ export async function exportMarkdown(
   }
 }
 
+// --- Undo auto-stop ---
+
+export async function undoAutoStop(
+  sessionId: string
+): Promise<SessionStatusResponse> {
+  const response = await fetch(`${SIDECAR_URL}/session/${sessionId}/undo-stop`, {
+    method: 'POST',
+  }).catch((err: unknown) => {
+    throw new Error(`Failed to connect to sidecar: ${err instanceof Error ? err.message : String(err)}`)
+  })
+
+  return handleResponse<SessionStatusResponse>(response)
+}
+
 // --- Multi-session API functions ---
 
 export async function stopAllSessions(): Promise<SessionStatusResponse[]> {

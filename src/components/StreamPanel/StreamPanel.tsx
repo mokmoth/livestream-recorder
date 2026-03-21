@@ -5,6 +5,7 @@ import { useAiStats } from '../../hooks/useAiStats'
 import StatusBadge from './StatusBadge'
 import CaptureControls from './CaptureControls'
 import StatsStrip from './StatsStrip'
+import StreamEndNotice from './StreamEndNotice'
 
 type SessionState = 'idle' | 'recording' | 'processing' | 'error'
 
@@ -30,6 +31,11 @@ export default function StreamPanel({ slotId }: StreamPanelProps) {
 
   const status: SessionState = statusData?.state ?? 'idle'
   const isRecording = status === 'recording'
+  const isAutoStopped = statusData?.auto_stopped === true && status === 'idle'
+
+  const handleUndoAutoStop = useCallback(() => {
+    // Session resumed — polling will pick up the new recording state automatically
+  }, [])
 
   const handleLabelClick = useCallback(() => {
     setEditValue(label)
@@ -105,6 +111,15 @@ export default function StreamPanel({ slotId }: StreamPanelProps) {
             sttStatus={aiStats?.stt_status}
           />
         </div>
+      )}
+
+      {/* Stream-end auto-stop notification with undo countdown */}
+      {isAutoStopped && sessionId && (
+        <StreamEndNotice
+          sessionId={sessionId}
+          slotId={slotId}
+          onUndo={handleUndoAutoStop}
+        />
       )}
 
       {/* Error message from status */}
