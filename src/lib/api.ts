@@ -56,6 +56,7 @@ interface StartSessionConfig {
   region: RegionCoords
   fps: number
   alias?: string
+  slot_id?: string
 }
 
 async function handleResponse<T>(response: Response): Promise<T> {
@@ -78,6 +79,7 @@ export async function startSession(
     },
     fps: config.fps,
     ...(config.alias ? { alias: config.alias } : {}),
+    ...(config.slot_id ? { slot_id: config.slot_id } : {}),
   }
 
   const response = await fetch(`${SIDECAR_URL}/session/start`, {
@@ -225,4 +227,24 @@ export async function exportMarkdown(
     const text = await response.text().catch(() => 'Unknown error')
     throw new Error(`HTTP ${response.status}: ${text}`)
   }
+}
+
+// --- Multi-session API functions ---
+
+export async function stopAllSessions(): Promise<SessionStatusResponse[]> {
+  const response = await fetch(`${SIDECAR_URL}/session/stop-all`, {
+    method: 'POST',
+  }).catch((err: unknown) => {
+    throw new Error(`Failed to connect to sidecar: ${err instanceof Error ? err.message : String(err)}`)
+  })
+
+  return handleResponse<SessionStatusResponse[]>(response)
+}
+
+export async function fetchActiveSessions(): Promise<SessionStatusResponse[]> {
+  const response = await fetch(`${SIDECAR_URL}/session/active`).catch((err: unknown) => {
+    throw new Error(`Failed to connect to sidecar: ${err instanceof Error ? err.message : String(err)}`)
+  })
+
+  return handleResponse<SessionStatusResponse[]>(response)
 }
