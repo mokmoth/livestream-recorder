@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import StreamPanel from './StreamPanel'
-import { useSessionStore } from '../../stores/sessionStore'
+import { useMultiSessionStore } from '../../stores/multiSessionStore'
 
 // Mock the useSessionStatus hook
 const mockUseSessionStatus = vi.fn(() => ({
@@ -60,14 +60,25 @@ function createWrapper() {
   )
 }
 
-describe('StreamPanel', () => {
-  beforeEach(() => {
-    useSessionStore.setState({
+const TEST_SLOT_ID = 'slot-1'
+
+function setSlotState(overrides: Record<string, unknown> = {}) {
+  useMultiSessionStore.setState({
+    slots: [{
+      slotId: TEST_SLOT_ID,
+      label: '直播 1',
       region: null,
       sessionId: null,
       fps: 15,
       alias: '',
-    })
+      ...overrides,
+    }],
+  })
+}
+
+describe('StreamPanel', () => {
+  beforeEach(() => {
+    setSlotState()
     mockUseSessionStatus.mockReturnValue({
       data: null,
       isLoading: false,
@@ -82,42 +93,32 @@ describe('StreamPanel', () => {
   })
 
   it('renders StreamPanel with idle status badge', () => {
-    render(<StreamPanel />, { wrapper: createWrapper() })
+    render(<StreamPanel slotId={TEST_SLOT_ID} />, { wrapper: createWrapper() })
     expect(screen.getByText('空闲')).toBeDefined()
   })
 
   it('shows region selector button', () => {
-    render(<StreamPanel />, { wrapper: createWrapper() })
+    render(<StreamPanel slotId={TEST_SLOT_ID} />, { wrapper: createWrapper() })
     expect(screen.getByText('选择区域')).toBeDefined()
   })
 
   it('shows start recording button disabled when no region selected', () => {
-    render(<StreamPanel />, { wrapper: createWrapper() })
+    render(<StreamPanel slotId={TEST_SLOT_ID} />, { wrapper: createWrapper() })
     const startBtn = screen.getByText('开始录制')
     expect(startBtn).toBeDefined()
     expect((startBtn as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('shows start recording button enabled when region is selected', () => {
-    useSessionStore.setState({
-      region: { x: 0, y: 0, width: 1280, height: 720 },
-      sessionId: null,
-      fps: 15,
-      alias: '',
-    })
-    render(<StreamPanel />, { wrapper: createWrapper() })
+    setSlotState({ region: { x: 0, y: 0, width: 1280, height: 720 } })
+    render(<StreamPanel slotId={TEST_SLOT_ID} />, { wrapper: createWrapper() })
     const startBtn = screen.getByText('开始录制')
     expect((startBtn as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('shows selected region info when region is set', () => {
-    useSessionStore.setState({
-      region: { x: 0, y: 0, width: 1920, height: 1080 },
-      sessionId: null,
-      fps: 15,
-      alias: '',
-    })
-    render(<StreamPanel />, { wrapper: createWrapper() })
+    setSlotState({ region: { x: 0, y: 0, width: 1920, height: 1080 } })
+    render(<StreamPanel slotId={TEST_SLOT_ID} />, { wrapper: createWrapper() })
     expect(screen.getByText(/1920x1080/)).toBeDefined()
   })
 
@@ -147,14 +148,12 @@ describe('StreamPanel', () => {
       error: null,
     })
 
-    useSessionStore.setState({
+    setSlotState({
       region: { x: 0, y: 0, width: 1280, height: 720 },
       sessionId: 'sess-1',
-      fps: 15,
-      alias: '',
     })
 
-    render(<StreamPanel />, { wrapper: createWrapper() })
+    render(<StreamPanel slotId={TEST_SLOT_ID} />, { wrapper: createWrapper() })
     expect(screen.getByTestId('stats-strip')).toBeDefined()
     expect(screen.getByText('3')).toBeDefined()
     expect(screen.getByText('12')).toBeDefined()
@@ -187,25 +186,26 @@ describe('StreamPanel', () => {
       error: null,
     })
 
-    useSessionStore.setState({
+    setSlotState({
       region: { x: 0, y: 0, width: 1920, height: 1080 },
       sessionId: 'sess-2',
-      fps: 15,
-      alias: '',
     })
 
-    render(<StreamPanel />, { wrapper: createWrapper() })
+    render(<StreamPanel slotId={TEST_SLOT_ID} />, { wrapper: createWrapper() })
     expect(screen.getByTestId('stats-strip')).toBeDefined()
-    // Verify screenshot count
     expect(screen.getByText('7')).toBeDefined()
-    // Verify danmaku count
     expect(screen.getByText('25')).toBeDefined()
-    // Verify STT status label for 'processing'
     expect(screen.getByText('处理中')).toBeDefined()
   })
 
   it('does not show StatsStrip when idle', () => {
-    render(<StreamPanel />, { wrapper: createWrapper() })
+    render(<StreamPanel slotId={TEST_SLOT_ID} />, { wrapper: createWrapper() })
     expect(screen.queryByTestId('stats-strip')).toBeNull()
+  })
+
+  it('shows slot label instead of hardcoded title', () => {
+    setSlotState({ label: '拖鞋哥直播' })
+    render(<StreamPanel slotId={TEST_SLOT_ID} />, { wrapper: createWrapper() })
+    expect(screen.getByText('拖鞋哥直播')).toBeDefined()
   })
 })

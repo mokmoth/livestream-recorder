@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import RegionSelector from './components/RegionOverlay/RegionSelector'
 import RecordingBorder from './components/StreamPanel/RecordingBorder'
-import StreamPanel from './components/StreamPanel/StreamPanel'
+import MultiStreamContainer from './components/MultiStreamContainer'
 import SessionHistoryPage from './pages/SessionHistoryPage'
 import SessionDetailPage from './pages/SessionDetailPage'
 
@@ -87,7 +87,7 @@ function AppContent() {
     <main className="min-h-screen bg-gray-950 text-gray-100">
       <NavHeader />
       <div className="p-6">
-        <StreamPanel />
+        <MultiStreamContainer />
       </div>
     </main>
   )

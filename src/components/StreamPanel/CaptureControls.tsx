@@ -1,27 +1,41 @@
 import { useState, useCallback } from 'react'
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { listen } from '@tauri-apps/api/event'
-import { useSessionStore } from '../../stores/sessionStore'
+import { useMultiSessionStore } from '../../stores/multiSessionStore'
 import { startSession, stopSession } from '../../lib/api'
 import type { RegionCoords } from '../../stores/sessionStore'
 
 const FPS_OPTIONS = [5, 15, 30] as const
 
 interface CaptureControlsProps {
+  slotId: string
   isRecording: boolean
 }
 
-export default function CaptureControls({ isRecording }: CaptureControlsProps) {
-  const { region, sessionId, fps, alias, setRegion, setSessionId, setFps, setAlias } =
-    useSessionStore()
+export default function CaptureControls({ slotId, isRecording }: CaptureControlsProps) {
+  const slot = useMultiSessionStore((state) =>
+    state.slots.find((s) => s.slotId === slotId)
+  )
+  const setRegion = useMultiSessionStore((state) => state.setRegion)
+  const setSessionId = useMultiSessionStore((state) => state.setSessionId)
+  const setFps = useMultiSessionStore((state) => state.setFps)
+  const setAlias = useMultiSessionStore((state) => state.setAlias)
+
   const [isStarting, setIsStarting] = useState(false)
   const [isStopping, setIsStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const region = slot?.region ?? null
+  const sessionId = slot?.sessionId ?? null
+  const fps = slot?.fps ?? 15
+  const alias = slot?.alias ?? ''
+
+  const borderLabel = `recording-border-${slotId}`
+
   const openRegionSelector = useCallback(async () => {
     try {
       const unlisten = await listen<RegionCoords>('region:selected', (event) => {
-        setRegion(event.payload)
+        setRegion(slotId, event.payload)
         unlisten()
       })
 
@@ -42,12 +56,12 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
         `无法打开区域选择器: ${err instanceof Error ? err.message : String(err)}`
       )
     }
-  }, [setRegion])
+  }, [slotId, setRegion])
 
   const spawnBorderWindow = useCallback(
     (captureRegion: RegionCoords) => {
       try {
-        const win = new WebviewWindow('recording-border', {
+        const win = new WebviewWindow(borderLabel, {
           url: '/recording-border',
           transparent: true,
           decorations: false,
@@ -59,7 +73,6 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
           height: captureRegion.height,
         })
 
-        // Ignore cursor events so the border is fully click-through
         win.once('tauri://created', () => {
           void win.setIgnoreCursorEvents(true)
         })
@@ -67,32 +80,37 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
         // Border is cosmetic — log but don't block recording
       }
     },
-    []
+    [borderLabel]
   )
 
   const closeBorderWindow = useCallback(async () => {
     try {
-      const win = await WebviewWindow.getByLabel('recording-border')
+      const win = await WebviewWindow.getByLabel(borderLabel)
       await win?.close()
     } catch {
       // Window may already be closed
     }
-  }, [])
+  }, [borderLabel])
 
   const handleStart = useCallback(async () => {
     if (!region) return
     setError(null)
     setIsStarting(true)
     try {
-      const response = await startSession({ region, fps, alias: alias || undefined })
-      setSessionId(response.session_id)
+      const response = await startSession({
+        region,
+        fps,
+        alias: alias || undefined,
+        slot_id: slotId,
+      })
+      setSessionId(slotId, response.session_id)
       spawnBorderWindow(region)
     } catch (err) {
       setError(`启动失败: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setIsStarting(false)
     }
-  }, [region, fps, alias, setSessionId, spawnBorderWindow])
+  }, [region, fps, alias, slotId, setSessionId, spawnBorderWindow])
 
   const handleStop = useCallback(async () => {
     if (!sessionId) return
@@ -100,14 +118,14 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     setIsStopping(true)
     try {
       await stopSession(sessionId)
-      setSessionId(null)
+      setSessionId(slotId, null)
       await closeBorderWindow()
     } catch (err) {
       setError(`停止失败: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setIsStopping(false)
     }
-  }, [sessionId, setSessionId, closeBorderWindow])
+  }, [sessionId, slotId, setSessionId, closeBorderWindow])
 
   return (
     <div className="flex flex-col gap-3">
@@ -123,7 +141,7 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
 
         <select
           value={fps}
-          onChange={(e) => setFps(Number(e.target.value))}
+          onChange={(e) => setFps(slotId, Number(e.target.value))}
           disabled={isRecording}
           className="px-2 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
         >
@@ -141,7 +159,7 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
           type="text"
           placeholder="录制别名（可选）"
           value={alias}
-          onChange={(e) => setAlias(e.target.value)}
+          onChange={(e) => setAlias(slotId, e.target.value)}
           className="px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500"
         />
       )}

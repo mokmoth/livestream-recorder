@@ -1,4 +1,5 @@
-import { useSessionStore } from '../../stores/sessionStore'
+import { useState, useCallback } from 'react'
+import { useMultiSessionStore } from '../../stores/multiSessionStore'
 import { useSessionStatus } from '../../hooks/useSessionStatus'
 import { useAiStats } from '../../hooks/useAiStats'
 import StatusBadge from './StatusBadge'
@@ -7,19 +8,78 @@ import StatsStrip from './StatsStrip'
 
 type SessionState = 'idle' | 'recording' | 'processing' | 'error'
 
-export default function StreamPanel() {
-  const { region, sessionId } = useSessionStore()
+interface StreamPanelProps {
+  slotId: string
+}
+
+export default function StreamPanel({ slotId }: StreamPanelProps) {
+  const slot = useMultiSessionStore((state) =>
+    state.slots.find((s) => s.slotId === slotId)
+  )
+  const setLabel = useMultiSessionStore((state) => state.setLabel)
+
+  const [isEditingLabel, setIsEditingLabel] = useState(false)
+  const [editValue, setEditValue] = useState('')
+
+  const sessionId = slot?.sessionId ?? null
+  const region = slot?.region ?? null
+  const label = slot?.label ?? ''
+
   const { data: statusData } = useSessionStatus(sessionId)
   const { data: aiStats } = useAiStats(sessionId)
 
   const status: SessionState = statusData?.state ?? 'idle'
   const isRecording = status === 'recording'
 
+  const handleLabelClick = useCallback(() => {
+    setEditValue(label)
+    setIsEditingLabel(true)
+  }, [label])
+
+  const handleLabelSave = useCallback(() => {
+    const trimmed = editValue.trim()
+    if (trimmed && trimmed !== label) {
+      setLabel(slotId, trimmed)
+    }
+    setIsEditingLabel(false)
+  }, [editValue, label, slotId, setLabel])
+
+  const handleLabelKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Enter') {
+        handleLabelSave()
+      } else if (e.key === 'Escape') {
+        setIsEditingLabel(false)
+      }
+    },
+    [handleLabelSave]
+  )
+
+  if (!slot) return null
+
   return (
     <div className="rounded-xl border border-gray-800 bg-gray-900 p-6 shadow-lg">
       {/* Header row */}
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-base font-semibold text-gray-100">录制控制</h2>
+        {isEditingLabel ? (
+          <input
+            type="text"
+            value={editValue}
+            onChange={(e) => setEditValue(e.target.value)}
+            onBlur={handleLabelSave}
+            onKeyDown={handleLabelKeyDown}
+            autoFocus
+            className="text-base font-semibold text-gray-100 bg-gray-800 border border-gray-600 rounded px-2 py-0.5 focus:outline-none focus:border-blue-500"
+          />
+        ) : (
+          <h2
+            className="text-base font-semibold text-gray-100 cursor-pointer hover:text-blue-400 transition-colors"
+            onClick={handleLabelClick}
+            title="点击编辑名称"
+          >
+            {label}
+          </h2>
+        )}
         <StatusBadge status={status} />
       </div>
 
@@ -31,7 +91,7 @@ export default function StreamPanel() {
       )}
 
       {/* Capture controls */}
-      <CaptureControls isRecording={isRecording} />
+      <CaptureControls slotId={slotId} isRecording={isRecording} />
 
       {/* Stats strip — only visible during recording */}
       {isRecording && statusData && (
