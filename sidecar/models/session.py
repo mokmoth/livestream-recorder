@@ -40,3 +40,5 @@ class SessionStatus(BaseModel):
     summary_error: str | None = None
     screenshot_count: int = 0
     danmaku_count: int = 0
+    auto_stopped: bool = False
+    auto_stop_time: float | None = None

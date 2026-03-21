@@ -87,6 +87,29 @@ async def stop_session(session_id: str) -> SessionStatus:
     return status
 
 
+@router.post("/{session_id}/undo-stop", response_model=SessionStatus)
+async def undo_auto_stop(session_id: str) -> SessionStatus:
+    """
+    Undo an auto-stop within the 10-second undo window.
+
+    Returns 404 if session not found, 409 if undo window expired or session not auto-stopped.
+    """
+    try:
+        status = _session_manager.undo_auto_stop(session_id)
+    except KeyError as exc:
+        logger.warning("Undo: session not found: {}", session_id)
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        logger.warning("Undo failed for session {}: {}", session_id, exc)
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.error("Undo failed for session {}: {}", session_id, exc)
+        raise HTTPException(status_code=500, detail=f"Undo failed: {exc}") from exc
+
+    logger.info("Session {} undo auto-stop (state={})", status.session_id, status.state)
+    return status
+
+
 @router.get("/{session_id}/status", response_model=SessionStatus)
 async def get_session_status(session_id: str) -> SessionStatus:
     """

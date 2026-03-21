@@ -24,6 +24,8 @@ class PostProcessingQueue:
 
     def __init__(self) -> None:
         self._queue: queue.Queue = queue.Queue()
+        self._cancelled: set[str] = set()
+        self._cancel_lock = threading.Lock()
         self._worker = threading.Thread(
             target=self._run_worker,
             daemon=True,
@@ -49,6 +51,20 @@ class PostProcessingQueue:
         self._queue.put((session_id, audio_path, session_dir, callback))
         logger.info("Enqueued post-processing for session %s", session_id)
 
+    def cancel(self, session_id: str) -> bool:
+        """Cancel a pending job by session_id (only works if not yet started).
+
+        Args:
+            session_id: The session to cancel post-processing for.
+
+        Returns:
+            True if marked for cancellation, False otherwise.
+        """
+        with self._cancel_lock:
+            self._cancelled.add(session_id)
+        logger.info("Marked post-processing for session %s as cancelled", session_id)
+        return True
+
     def stop(self) -> None:
         """Signal the worker to stop and wait for it to finish."""
         self._queue.put(_SENTINEL)
@@ -63,6 +79,15 @@ class PostProcessingQueue:
                 break
 
             session_id, audio_path, session_dir, callback = job
+
+            # Check if this job was cancelled before starting
+            with self._cancel_lock:
+                if session_id in self._cancelled:
+                    self._cancelled.discard(session_id)
+                    logger.info("Post-processing for session %s was cancelled, skipping", session_id)
+                    self._queue.task_done()
+                    continue
+
             try:
                 logger.info("Post-processing started for session %s", session_id)
                 callback(session_id, audio_path, session_dir)

@@ -17,6 +17,7 @@ import psutil
 
 from ai.danmaku.danmaku_manager import DanmakuManager
 from ai.screenshot.screenshot_manager import ScreenshotManager
+from ai.stream_end.detector import StreamEndDetector
 from ai.stt.transcriber import transcribe_audio
 from ai.summarizer.llm_client import generate_summary
 from capture.audio_capture import start_audio_capture, stop_audio_capture
@@ -54,6 +55,9 @@ class _SessionRecord:
     summary_thread: Optional[threading.Thread] = None
     screenshot_manager: Optional[ScreenshotManager] = None
     danmaku_manager: Optional[DanmakuManager] = None
+    stream_end_detector: Optional[StreamEndDetector] = None
+    auto_stopped: bool = False
+    auto_stop_time: float = 0.0
     # Intentional mutable shared reference: zero-copy latest frame for danmaku scanner.
     # The capture thread writes _latest_frame; the danmaku daemon thread reads it.
     # This is a deliberate exception to the immutability rule — using a lock or queue
@@ -146,6 +150,12 @@ class SessionManager:
         screenshot_manager = ScreenshotManager(session_dir_str, session_start)
         danmaku_manager = DanmakuManager(session_dir_str, session_start)
 
+        # Create stream-end detector for this session
+        stream_end_detector = StreamEndDetector(
+            on_stream_end=lambda sid: self._on_stream_end(sid),
+            session_id=session_id,
+        )
+
         # Build record before defining on_frame closure so the closure captures it
         record = _SessionRecord(
             session_id=session_id,
@@ -160,12 +170,14 @@ class SessionManager:
             video_writer=writer,
             screenshot_manager=screenshot_manager,
             danmaku_manager=danmaku_manager,
+            stream_end_detector=stream_end_detector,
         )
         self._sessions[session_id] = record
 
         def on_frame(frame: np.ndarray, timestamp: float) -> None:
             writer.write_frame(frame)
             screenshot_manager.on_frame(frame, timestamp)
+            stream_end_detector.check_frame(frame, timestamp)
             # Update shared frame reference for danmaku scanner (intentional mutation)
             record._latest_frame = frame  # noqa: SLF001
 
@@ -271,6 +283,128 @@ class SessionManager:
             if record.state == SessionState.recording
         ]
         return [self.stop_session(sid) for sid in active_ids]
+
+    def _on_stream_end(self, session_id: str) -> None:
+        """Called by StreamEndDetector when 2-minute confirmation window expires.
+
+        Auto-stops the session and marks it as auto-stopped for undo tracking.
+        """
+        try:
+            record = self._get_record(session_id)
+        except KeyError:
+            logger.warning("Stream end detected for unknown session %s", session_id)
+            return
+
+        if record.state != SessionState.recording:
+            logger.debug("Stream end for session %s ignored (state=%s)", session_id, record.state)
+            return
+
+        logger.info("Stream end detected for session %s, auto-stopping", session_id)
+        self.stop_session(session_id)
+
+        # Mark as auto-stopped for undo window tracking (intentional mutation of record
+        # that was just replaced by stop_session — re-fetch current record)
+        current = self._get_record(session_id)
+        self._sessions[session_id] = dataclasses.replace(
+            current,
+            auto_stopped=True,
+            auto_stop_time=time.monotonic(),
+        )
+
+    def undo_auto_stop(self, session_id: str) -> SessionStatus:
+        """Undo an auto-stop within the 10-second undo window.
+
+        Re-starts capture using the SAME session_id and session_dir (new segment).
+        Resets StreamEndDetector and cancels pending post-processing.
+
+        Args:
+            session_id: The auto-stopped session to resume.
+
+        Returns:
+            SessionStatus with state=recording on success.
+
+        Raises:
+            KeyError: If session not found.
+            RuntimeError: If not auto-stopped or undo window expired.
+        """
+        record = self._get_record(session_id)
+
+        if not record.auto_stopped:
+            raise RuntimeError(f"Session {session_id} was not auto-stopped")
+
+        elapsed = time.monotonic() - record.auto_stop_time
+        if elapsed > 10.0:
+            raise RuntimeError(
+                f"Undo window expired ({elapsed:.1f}s > 10s) for session {session_id}"
+            )
+
+        # Cancel pending post-processing before restarting
+        self._pp_queue.cancel(session_id)
+
+        # Re-start capture components with same session dir
+        config = record.config
+        region = config.region
+        session_start = record.session_start  # keep original session start
+
+        # New video segment path (append segment number to avoid overwriting)
+        segment = 1
+        session_dir = Path(record.session_dir)
+        while (session_dir / f"screen_{segment}.mp4").exists():
+            segment += 1
+        video_path = str(session_dir / f"screen_{segment}.mp4")
+        audio_path = str(session_dir / f"audio_{segment}.wav")
+
+        capture_loop = ScreenCaptureLoop(
+            region=region, fps=config.fps, session_start=session_start
+        )
+        writer = FFmpegWriter(
+            output_path=video_path,
+            fps=config.fps,
+            width=region["width"],
+            height=region["height"],
+        )
+
+        # Reset stream-end detector
+        stream_end_detector = record.stream_end_detector
+        if stream_end_detector is not None:
+            stream_end_detector.reset()
+
+        # Re-create AI modules for the resumed segment
+        screenshot_manager = ScreenshotManager(record.session_dir, session_start)
+        danmaku_manager = DanmakuManager(record.session_dir, session_start)
+
+        # Build updated record
+        resumed = dataclasses.replace(
+            record,
+            state=SessionState.recording,
+            video_path=video_path,
+            audio_path=audio_path,
+            capture_loop=capture_loop,
+            video_writer=writer,
+            auto_stopped=False,
+            auto_stop_time=0.0,
+            stt_status="none",
+            screenshot_manager=screenshot_manager,
+            danmaku_manager=danmaku_manager,
+        )
+        self._sessions[session_id] = resumed
+
+        def on_frame(frame: np.ndarray, timestamp: float) -> None:
+            writer.write_frame(frame)
+            screenshot_manager.on_frame(frame, timestamp)
+            if stream_end_detector is not None:
+                stream_end_detector.check_frame(frame, timestamp)
+            resumed._latest_frame = frame  # noqa: SLF001
+
+        audio_proc = start_audio_capture(audio_path)
+        resumed_with_audio = dataclasses.replace(resumed, audio_proc=audio_proc)
+        self._sessions[session_id] = resumed_with_audio
+
+        capture_loop.start(on_frame)
+        danmaku_manager.start(lambda: resumed._latest_frame)  # noqa: SLF001
+
+        logger.info("Undo auto-stop: session %s resumed recording", session_id)
+        return self._to_status(self._get_record(session_id))
 
     def _run_post_session_stt(self, session_id: str, audio_path: str, session_dir: str) -> None:
         """Post-processing callback: run STT transcription after session stops.
@@ -422,6 +556,8 @@ class SessionManager:
             summary_error=record.summary_error,
             screenshot_count=screenshot_count,
             danmaku_count=danmaku_count,
+            auto_stopped=record.auto_stopped,
+            auto_stop_time=record.auto_stop_time if record.auto_stopped else None,
         )
 
     @staticmethod
