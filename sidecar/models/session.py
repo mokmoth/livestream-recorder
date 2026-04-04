@@ -35,6 +35,9 @@ class SessionConfig(BaseModel):
     asr_mode: str = "auto"  # "cloud", "local", "auto"
     whisper_model: str = "base"  # "tiny", "base", "small", "medium", "large-v3"
     audio_device_index: int = 0
+    content_type: str = "auto"
+    custom_prompt: str = ""
+    auto_analyze: bool = True
 
 
 class SessionStatus(BaseModel):
@@ -69,3 +72,5 @@ class RecordingEntry(BaseModel):
     audio_size_bytes: int = 0
     created_at: str  # ISO 8601 timestamp
     extraction_status: list[ExtractionStatusEntry] = []
+    analysis_status: Optional[str] = None
+    report_path: Optional[str] = None

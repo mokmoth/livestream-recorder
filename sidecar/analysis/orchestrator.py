@@ -24,6 +24,8 @@ class PipelineOrchestrator:
         self._audio_transcriber: Optional[AudioTranscriber] = None
         self._audio_thread: Optional[threading.Thread] = None
         self._analysis_thread: Optional[threading.Thread] = None
+        self._analysis_config: dict = {}
+        self._session_dir: str = ""
         self._enabled = False
         self._running = False
         self._frame_interval = 2.0
@@ -42,6 +44,13 @@ class PipelineOrchestrator:
             return
 
         self._enabled = True
+        self._session_dir = session_dir
+        self._analysis_config = {
+            "content_type": config.get("content_type", "auto"),
+            "custom_prompt": config.get("custom_prompt", ""),
+            "auto_analyze": config.get("auto_analyze", True),
+            "prompt_template": config.get("prompt_template"),
+        }
         db_path = os.path.join(session_dir, "session.db")
         self._db = ExtractionDB(db_path)
 
@@ -179,7 +188,22 @@ class PipelineOrchestrator:
             logger.error("Post-recording audio processing failed: {}", exc)
             if self._db:
                 self._db.set_status("audio", "error", error_msg=str(exc))
-        finally:
-            if self._cloud:
-                self._cloud.close()
-            logger.info("Audio background processing finished")
+
+        # Auto-trigger content analysis after ASR
+        if self._analysis_config.get("auto_analyze") and self._db and self._cloud:
+            try:
+                from analysis.content_analyzer import ContentAnalyzer
+                logger.info("Auto-triggering content analysis...")
+                analyzer = ContentAnalyzer(
+                    db=self._db, session_dir=self._session_dir, cloud_client=self._cloud,
+                    content_type=self._analysis_config.get("content_type", "auto"),
+                    custom_prompt=self._analysis_config.get("custom_prompt", ""),
+                    prompt_template=self._analysis_config.get("prompt_template"),
+                )
+                analyzer.analyze()
+            except Exception as exc:
+                logger.error("Auto content analysis failed: {}", exc)
+
+        if self._cloud:
+            self._cloud.close()
+        logger.info("Audio background processing finished")

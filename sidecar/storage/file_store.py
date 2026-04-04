@@ -73,6 +73,8 @@ def list_recordings() -> List[RecordingEntry]:
 
         # Read extraction status from session.db if it exists
         extraction_status: list[ExtractionStatusEntry] = []
+        analysis_status = None
+        report_path_val = None
         session_db = child / "session.db"
         if session_db.exists():
             try:
@@ -86,6 +88,15 @@ def list_recordings() -> List[RecordingEntry]:
                         progress=row["progress"],
                         error_msg=row["error_msg"],
                     ))
+                try:
+                    meta_row = conn.execute("SELECT status FROM analysis_meta LIMIT 1").fetchone()
+                    if meta_row:
+                        analysis_status = meta_row["status"]
+                    report_file = child / "analysis_report.md"
+                    if report_file.exists():
+                        report_path_val = str(report_file)
+                except Exception:
+                    pass
                 conn.close()
             except Exception:
                 pass
@@ -100,6 +111,8 @@ def list_recordings() -> List[RecordingEntry]:
                 audio_size_bytes=audio_size,
                 created_at=created_ts.isoformat(),
                 extraction_status=extraction_status,
+                analysis_status=analysis_status,
+                report_path=report_path_val,
             )
         )
 

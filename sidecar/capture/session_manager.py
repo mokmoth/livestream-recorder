@@ -112,6 +112,9 @@ class SessionManager:
                 "asr_resource_id": config.asr_resource_id,
                 "asr_mode": config.asr_mode,
                 "whisper_model": config.whisper_model,
+                "content_type": config.content_type,
+                "custom_prompt": config.custom_prompt,
+                "auto_analyze": config.auto_analyze,
             },
             session_start=session_start,
         )

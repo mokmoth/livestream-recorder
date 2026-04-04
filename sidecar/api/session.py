@@ -1,9 +1,11 @@
 """FastAPI router for session lifecycle endpoints (start, stop, status)."""
 
 import os
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from loguru import logger
+from pydantic import BaseModel as PydanticBaseModel
 
 from analysis.storage import ExtractionDB
 from capture.session_manager import _session_manager
@@ -99,5 +101,66 @@ async def get_extractions(
             result["danmaku"] = db.query_danmaku(from_time, to_time)
         result["status"] = db.get_all_statuses()
         return result
+    finally:
+        db.close()
+
+
+class AnalyzeRequest(PydanticBaseModel):
+    content_type: str = "auto"
+    custom_prompt: str = ""
+    prompt_template: Optional[str] = None
+
+
+@router.post("/{session_id}/analyze")
+async def analyze_session(session_id: str, request: AnalyzeRequest) -> dict:
+    try:
+        record = _session_manager._get_record(session_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    db_path = os.path.join(record.session_dir, "session.db")
+    if not os.path.exists(db_path):
+        raise HTTPException(status_code=400, detail="No extraction data found")
+
+    from analysis.content_analyzer import ContentAnalyzer
+    from analysis.cloud_api import CloudAPIClient
+
+    db = ExtractionDB(db_path)
+    cloud = CloudAPIClient(base_url=record.config.api_base_url, api_key=record.config.api_key, model=record.config.api_model)
+    cloud.probe_availability()
+    if not cloud.available:
+        db.close(); cloud.close()
+        raise HTTPException(status_code=503, detail="AI API not available")
+
+    import threading
+    def run():
+        try:
+            ContentAnalyzer(db=db, session_dir=record.session_dir, cloud_client=cloud,
+                content_type=request.content_type, custom_prompt=request.custom_prompt,
+                prompt_template=request.prompt_template).analyze()
+        finally:
+            cloud.close()
+    threading.Thread(target=run, daemon=True, name="ManualAnalysis").start()
+    return {"status": "started"}
+
+
+@router.get("/{session_id}/analysis")
+async def get_analysis(session_id: str) -> dict:
+    try:
+        record = _session_manager._get_record(session_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    db_path = os.path.join(record.session_dir, "session.db")
+    if not os.path.exists(db_path):
+        return {"meta": None, "segments": [], "report_path": None}
+
+    db = ExtractionDB(db_path)
+    try:
+        meta = db.get_analysis_meta()
+        segments = db.query_analysis_segments(0.0, 999999.0)
+        report_path = os.path.join(record.session_dir, "analysis_report.md")
+        return {"meta": meta, "segments": segments,
+                "report_path": report_path if os.path.exists(report_path) else None}
     finally:
         db.close()
