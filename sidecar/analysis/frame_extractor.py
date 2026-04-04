@@ -46,15 +46,84 @@ def _ocr_local(image_bgr: np.ndarray) -> str:
         return ""
 
 
-def detect_scene_change(frame_a: np.ndarray, frame_b: np.ndarray, threshold: float = 0.5) -> bool:
-    gray_a = cv2.cvtColor(frame_a, cv2.COLOR_BGRA2GRAY)
-    gray_b = cv2.cvtColor(frame_b, cv2.COLOR_BGRA2GRAY)
+def _histogram_diff(gray_a: np.ndarray, gray_b: np.ndarray) -> float:
+    """Compare histograms. Returns 0.0 (identical) to 1.0 (completely different)."""
     hist_a = cv2.calcHist([gray_a], [0], None, [256], [0, 256])
     hist_b = cv2.calcHist([gray_b], [0], None, [256], [0, 256])
     cv2.normalize(hist_a, hist_a)
     cv2.normalize(hist_b, hist_b)
-    correlation = cv2.compareHist(hist_a, hist_b, cv2.HISTCMP_CORREL)
-    return correlation < threshold
+    corr = cv2.compareHist(hist_a, hist_b, cv2.HISTCMP_CORREL)
+    return max(0.0, 1.0 - corr)
+
+
+def _ssim_diff(gray_a: np.ndarray, gray_b: np.ndarray) -> float:
+    """Structural similarity diff. Returns 0.0 (identical) to 1.0 (completely different).
+    Detects local content changes like text appearing/disappearing, slide changes."""
+    # Resize to speed up computation
+    h, w = gray_a.shape[:2]
+    scale = min(1.0, 300.0 / max(h, w))
+    if scale < 1.0:
+        size = (int(w * scale), int(h * scale))
+        gray_a = cv2.resize(gray_a, size)
+        gray_b = cv2.resize(gray_b, size)
+
+    c1 = 6.5025  # (0.01 * 255)^2
+    c2 = 58.5225  # (0.03 * 255)^2
+
+    a = gray_a.astype(np.float64)
+    b = gray_b.astype(np.float64)
+
+    mu_a = cv2.GaussianBlur(a, (11, 11), 1.5)
+    mu_b = cv2.GaussianBlur(b, (11, 11), 1.5)
+
+    sigma_a2 = cv2.GaussianBlur(a * a, (11, 11), 1.5) - mu_a * mu_a
+    sigma_b2 = cv2.GaussianBlur(b * b, (11, 11), 1.5) - mu_b * mu_b
+    sigma_ab = cv2.GaussianBlur(a * b, (11, 11), 1.5) - mu_a * mu_b
+
+    num = (2 * mu_a * mu_b + c1) * (2 * sigma_ab + c2)
+    den = (mu_a * mu_a + mu_b * mu_b + c1) * (sigma_a2 + sigma_b2 + c2)
+    ssim_map = num / den
+    ssim_val = float(ssim_map.mean())
+    return max(0.0, 1.0 - ssim_val)
+
+
+def _edge_diff(gray_a: np.ndarray, gray_b: np.ndarray) -> float:
+    """Compare edge maps. Detects object/shape changes (product switches, new graphics)."""
+    edges_a = cv2.Canny(gray_a, 50, 150)
+    edges_b = cv2.Canny(gray_b, 50, 150)
+    # Count pixels where edges differ
+    diff = cv2.absdiff(edges_a, edges_b)
+    changed_pixels = np.count_nonzero(diff)
+    total_pixels = diff.size
+    return changed_pixels / total_pixels if total_pixels > 0 else 0.0
+
+
+def detect_scene_change(
+    frame_a: np.ndarray, frame_b: np.ndarray,
+    hist_threshold: float = 0.3,
+    ssim_threshold: float = 0.06,
+    edge_threshold: float = 0.03,
+) -> tuple[bool, float]:
+    """
+    Multi-dimensional scene change detection.
+
+    Returns (changed: bool, max_score: float).
+    Triggers if ANY dimension exceeds its threshold.
+    """
+    gray_a = cv2.cvtColor(frame_a, cv2.COLOR_BGRA2GRAY)
+    gray_b = cv2.cvtColor(frame_b, cv2.COLOR_BGRA2GRAY)
+
+    hist = _histogram_diff(gray_a, gray_b)
+    ssim = _ssim_diff(gray_a, gray_b)
+    edge = _edge_diff(gray_a, gray_b)
+
+    changed = hist > hist_threshold or ssim > ssim_threshold or edge > edge_threshold
+    max_score = max(hist, ssim, edge)
+    return changed, max_score
+
+
+# Minimum interval between keyframes regardless of scene change
+_MIN_CAPTURE_INTERVAL = 30.0  # seconds
 
 
 class FrameExtractor:
@@ -66,13 +135,25 @@ class FrameExtractor:
         self._threshold = threshold
         self._prev_frame: Optional[np.ndarray] = None
         self._frame_count = 0
+        self._last_capture_time: float = -_MIN_CAPTURE_INTERVAL  # Ensure first frame is captured
 
     def process_frame(self, frame: np.ndarray, timestamp: float) -> None:
         is_first = self._prev_frame is None
-        changed = is_first or detect_scene_change(self._prev_frame, frame, self._threshold)
+
+        # Multi-dimensional scene change detection
+        changed = False
+        scene_score = 1.0
+        if not is_first:
+            changed, scene_score = detect_scene_change(self._prev_frame, frame)
+
+        # Minimum interval guarantee: capture at least every 30 seconds
+        interval_triggered = (timestamp - self._last_capture_time) >= _MIN_CAPTURE_INTERVAL
+
+        should_capture = is_first or changed or interval_triggered
         self._prev_frame = frame.copy()
-        if not changed:
+        if not should_capture:
             return
+        self._last_capture_time = timestamp
 
         self._frame_count += 1
         image_path = os.path.join(self._keyframes_dir, f"frame_{self._frame_count:04d}.png")
@@ -80,7 +161,6 @@ class FrameExtractor:
         cv2.imwrite(image_path, bgr)
 
         ocr_text, source = self._run_ocr(bgr, image_path)
-        scene_score = 1.0 if is_first else self._compute_score(frame)
 
         self._db.insert_keyframe(
             timestamp=timestamp, image_path=image_path,
@@ -103,14 +183,3 @@ class FrameExtractor:
                 logger.warning("Local OCR failed: {}", exc)
         return None, "pending"
 
-    def _compute_score(self, frame: np.ndarray) -> float:
-        if self._prev_frame is None:
-            return 1.0
-        gray_a = cv2.cvtColor(self._prev_frame, cv2.COLOR_BGRA2GRAY)
-        gray_b = cv2.cvtColor(frame, cv2.COLOR_BGRA2GRAY)
-        hist_a = cv2.calcHist([gray_a], [0], None, [256], [0, 256])
-        hist_b = cv2.calcHist([gray_b], [0], None, [256], [0, 256])
-        cv2.normalize(hist_a, hist_a)
-        cv2.normalize(hist_b, hist_b)
-        corr = cv2.compareHist(hist_a, hist_b, cv2.HISTCMP_CORREL)
-        return max(0.0, 1.0 - corr)
