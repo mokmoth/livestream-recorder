@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 
 export interface RegionCoords {
   x: number
@@ -51,27 +52,44 @@ interface SessionStore {
   setDanmakuRegion: (r: RegionCoords | null) => void
 }
 
-export const useSessionStore = create<SessionStore>((set) => ({
-  region: null,
-  sessionId: null,
-  fps: 15,
-  alias: '',
-  enableAnalysis: false,
-  apiBaseUrl: 'https://ark.cn-beijing.volces.com/api/coding/v3',
-  apiModel: '',
-  apiKey: '',
-  asrAppKey: '',
-  asrAccessKey: '',
-  danmakuRegion: null,
-  setRegion: (region) => set((state) => ({ ...state, region })),
-  setSessionId: (sessionId) => set((state) => ({ ...state, sessionId })),
-  setFps: (fps) => set((state) => ({ ...state, fps })),
-  setAlias: (alias) => set((state) => ({ ...state, alias })),
-  setEnableAnalysis: (enableAnalysis) => set((state) => ({ ...state, enableAnalysis })),
-  setApiBaseUrl: (apiBaseUrl) => set((state) => ({ ...state, apiBaseUrl })),
-  setApiModel: (apiModel) => set((state) => ({ ...state, apiModel })),
-  setApiKey: (apiKey) => set((state) => ({ ...state, apiKey })),
-  setAsrAppKey: (asrAppKey) => set((state) => ({ ...state, asrAppKey })),
-  setAsrAccessKey: (asrAccessKey) => set((state) => ({ ...state, asrAccessKey })),
-  setDanmakuRegion: (danmakuRegion) => set((state) => ({ ...state, danmakuRegion })),
-}))
+export const useSessionStore = create<SessionStore>()(
+  persist(
+    (set) => ({
+      region: null,
+      sessionId: null,
+      fps: 15,
+      alias: '',
+      enableAnalysis: false,
+      apiBaseUrl: 'https://ark.cn-beijing.volces.com/api/coding/v3',
+      apiModel: '',
+      apiKey: '',
+      asrAppKey: '',
+      asrAccessKey: '',
+      danmakuRegion: null,
+      setRegion: (region) => set((state) => ({ ...state, region })),
+      setSessionId: (sessionId) => set((state) => ({ ...state, sessionId })),
+      setFps: (fps) => set((state) => ({ ...state, fps })),
+      setAlias: (alias) => set((state) => ({ ...state, alias })),
+      setEnableAnalysis: (enableAnalysis) => set((state) => ({ ...state, enableAnalysis })),
+      setApiBaseUrl: (apiBaseUrl) => set((state) => ({ ...state, apiBaseUrl })),
+      setApiModel: (apiModel) => set((state) => ({ ...state, apiModel })),
+      setApiKey: (apiKey) => set((state) => ({ ...state, apiKey })),
+      setAsrAppKey: (asrAppKey) => set((state) => ({ ...state, asrAppKey })),
+      setAsrAccessKey: (asrAccessKey) => set((state) => ({ ...state, asrAccessKey })),
+      setDanmakuRegion: (danmakuRegion) => set((state) => ({ ...state, danmakuRegion })),
+    }),
+    {
+      name: 'session-settings',
+      // Only persist config fields, not transient state like sessionId
+      partialize: (state) => ({
+        fps: state.fps,
+        enableAnalysis: state.enableAnalysis,
+        apiBaseUrl: state.apiBaseUrl,
+        apiModel: state.apiModel,
+        apiKey: state.apiKey,
+        asrAppKey: state.asrAppKey,
+        asrAccessKey: state.asrAccessKey,
+      }),
+    }
+  )
+)

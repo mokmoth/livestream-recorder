@@ -12,7 +12,6 @@ import struct
 import uuid
 from typing import Any
 
-import aiohttp
 from loguru import logger
 
 # ---------------------------------------------------------------------------
@@ -196,43 +195,35 @@ async def _transcribe_async(
 
     utterances: list[dict] = []
 
-    async with aiohttp.ClientSession() as session:
-        try:
-            ws = await session.ws_connect(_WSS_URL, headers=headers)
-        except Exception as exc:
-            logger.error("ASR WebSocket connect failed: {}", exc)
-            return []
-
-        try:
+    try:
+        import websockets.client  # Lazy import for PyInstaller compat
+        async with websockets.client.connect(_WSS_URL, additional_headers=headers) as ws:
             # 1. Send full client request (seq=1)
             seq = 1
-            await ws.send_bytes(_build_full_client_request(seq))
+            await ws.send(_build_full_client_request(seq))
             seq += 1
 
             # Wait for ack
-            msg = await ws.receive(timeout=30.0)
-            if msg.type == aiohttp.WSMsgType.BINARY:
-                resp = _parse_response(msg.data)
+            ack = await asyncio.wait_for(ws.recv(), timeout=30.0)
+            if isinstance(ack, bytes):
+                resp = _parse_response(ack)
                 if resp["code"] != 0:
                     logger.error("ASR full-request rejected: {}", resp)
                     return []
-            elif msg.type in (aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSED):
-                logger.error("ASR WebSocket closed after full-request")
-                return []
 
             # 2. Send audio segments
             total = len(segments)
             for i, segment in enumerate(segments):
                 is_last = i == total - 1
-                await ws.send_bytes(_build_audio_request(seq, segment, is_last=is_last))
+                await ws.send(_build_audio_request(seq, segment, is_last=is_last))
                 if not is_last:
                     seq += 1
                     await asyncio.sleep(_SEGMENT_DURATION_MS / 1000)
 
             # 3. Receive responses until last package
             async for msg in ws:
-                if msg.type == aiohttp.WSMsgType.BINARY:
-                    resp = _parse_response(msg.data)
+                if isinstance(msg, bytes):
+                    resp = _parse_response(msg)
                     if resp["code"] != 0:
                         logger.error("ASR error response: {}", resp)
                         break
@@ -240,13 +231,9 @@ async def _transcribe_async(
                         _extract_utterances(resp["payload"], utterances)
                     if resp["is_last"]:
                         break
-                elif msg.type in (aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSED):
-                    break
 
-        except Exception as exc:
-            logger.error("ASR streaming error: {}", exc)
-        finally:
-            await ws.close()
+    except Exception as exc:
+        logger.error("ASR streaming error: {}", exc)
 
     return utterances
 
