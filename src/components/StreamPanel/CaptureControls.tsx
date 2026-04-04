@@ -8,15 +8,93 @@ import type { RegionCoords } from '../../stores/sessionStore'
 
 const FPS_OPTIONS = [5, 15, 30] as const
 
+const DEFAULT_TEMPLATES: Record<string, string> = {
+  ecommerce: `你是一个电商直播内容分析专家。请分析以下直播片段，重点提取：
+- 商品名称和描述
+- 价格信息（原价、促销价、优惠幅度）
+- 卖点和推荐理由
+- 促销活动和限时优惠
+- 商品对比信息
+
+请用JSON格式返回分析结果。`,
+  education: `你是一个知识类内容分析专家。请分析以下直播/讲座片段，重点提取：
+- 核心知识点和概念
+- 主要论点和论据
+- 引用的数据、案例或参考资料
+- 问答互动内容
+- 总结和要点归纳
+
+请用JSON格式返回分析结果。`,
+  general: `你是一个直播内容分析专家。请分析以下直播片段，提取所有有价值的信息，包括：
+- 关键内容摘要
+- 重要信息点（人物、事件、数据、观点等）
+- 值得关注的时间节点和事件
+
+请用JSON格式返回分析结果。`,
+}
+
+const TEMPLATE_LABELS: Record<string, string> = {
+  ecommerce: '电商直播',
+  education: '知识教育',
+  general: '通用',
+}
+
+function PromptTemplateEditor({
+  templates,
+  onSave,
+}: {
+  templates: Record<string, string>
+  onSave: (t: Record<string, string>) => void
+}) {
+  const [editingKey, setEditingKey] = useState<string>('ecommerce')
+  const currentValue = templates[editingKey] || DEFAULT_TEMPLATES[editingKey] || ''
+
+  return (
+    <div className="mt-2 p-2 bg-gray-800 rounded-md border border-gray-700">
+      <div className="flex gap-1 mb-1">
+        {Object.keys(DEFAULT_TEMPLATES).map((key) => (
+          <button
+            key={key}
+            onClick={() => setEditingKey(key)}
+            className={`px-2 py-0.5 text-xs rounded transition-colors ${
+              editingKey === key
+                ? 'bg-blue-600 text-white'
+                : 'bg-gray-700 text-gray-400 hover:text-gray-200'
+            }`}
+          >
+            {TEMPLATE_LABELS[key]}
+          </button>
+        ))}
+      </div>
+      <textarea
+        value={currentValue}
+        onChange={(e) => onSave({ ...templates, [editingKey]: e.target.value })}
+        rows={5}
+        className="w-full px-2 py-1.5 text-xs bg-gray-900 text-gray-200 rounded border border-gray-600 focus:outline-none focus:border-blue-500 resize-none font-mono"
+      />
+      <button
+        onClick={() => {
+          const updated = { ...templates }
+          delete updated[editingKey]
+          onSave(updated)
+        }}
+        className="mt-1 text-xs text-gray-500 hover:text-gray-300 transition-colors"
+      >
+        恢复默认
+      </button>
+    </div>
+  )
+}
+
 interface CaptureControlsProps {
   isRecording: boolean
 }
 
 export default function CaptureControls({ isRecording }: CaptureControlsProps) {
   const { region, sessionId, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, asrMode, whisperModel, danmakuRegion, audioDeviceIndex,
-          contentType, customPrompt, autoAnalyze,
+          contentType, customPrompt, autoAnalyze, promptTemplates,
           setRegion, setSessionId, setFps, setAlias, setEnableAnalysis, setApiBaseUrl, setApiModel, setApiKey, setAsrAppKey, setAsrAccessKey, setAsrMode, setWhisperModel, setAudioDeviceIndex,
-          setContentType, setCustomPrompt, setAutoAnalyze } =
+          setContentType, setCustomPrompt, setAutoAnalyze, setPromptTemplates } =
     useSessionStore()
   const { data: audioDevices } = useQuery({
     queryKey: ['audio-devices'],
@@ -25,6 +103,7 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     retry: 2,
   })
   const [isStarting, setIsStarting] = useState(false)
+  const [showTemplateEditor, setShowTemplateEditor] = useState(false)
   const [isStopping, setIsStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -326,15 +405,30 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
                   className="mt-1 px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500 w-full resize-none"
                 />
 
-                <label className="flex items-center gap-2 text-sm text-gray-300 mt-1">
-                  <input
-                    type="checkbox"
-                    checked={autoAnalyze}
-                    onChange={(e) => setAutoAnalyze(e.target.checked)}
-                    className="rounded border-gray-600 bg-gray-700"
+                <div className="flex items-center justify-between mt-1">
+                  <label className="flex items-center gap-2 text-sm text-gray-300">
+                    <input
+                      type="checkbox"
+                      checked={autoAnalyze}
+                      onChange={(e) => setAutoAnalyze(e.target.checked)}
+                      className="rounded border-gray-600 bg-gray-700"
+                    />
+                    录制结束后自动分析
+                  </label>
+                  <button
+                    onClick={() => setShowTemplateEditor(!showTemplateEditor)}
+                    className="text-xs text-blue-400 hover:text-blue-300 transition-colors"
+                  >
+                    {showTemplateEditor ? '收起模板' : '编辑分析模板'}
+                  </button>
+                </div>
+
+                {showTemplateEditor && (
+                  <PromptTemplateEditor
+                    templates={promptTemplates}
+                    onSave={setPromptTemplates}
                   />
-                  录制结束后自动分析
-                </label>
+                )}
               </div>
             </>
           )}
