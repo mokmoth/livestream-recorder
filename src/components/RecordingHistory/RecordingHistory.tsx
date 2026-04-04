@@ -22,6 +22,38 @@ function formatTime(isoString: string): string {
   })
 }
 
+const PIPELINE_LABELS: Record<string, string> = {
+  audio: '语音',
+  video: '画面',
+  danmaku: '弹幕',
+}
+
+const STATUS_LABELS: Record<string, { text: string; className: string }> = {
+  running: { text: '处理中', className: 'text-yellow-400 animate-pulse' },
+  pending: { text: '待处理', className: 'text-gray-500' },
+  done: { text: '完成', className: 'text-green-400' },
+  error: { text: '失败', className: 'text-red-400' },
+}
+
+function ExtractionProgress({ statuses }: { statuses: RecordingEntry['extraction_status'] }) {
+  if (!statuses || statuses.length === 0) return null
+
+  return (
+    <div className="flex gap-2 flex-wrap mt-1">
+      {statuses.map((s) => {
+        const label = PIPELINE_LABELS[s.pipeline] || s.pipeline
+        const statusInfo = STATUS_LABELS[s.status] || { text: s.status, className: 'text-gray-500' }
+        return (
+          <span key={s.pipeline} className={`text-xs ${statusInfo.className}`}>
+            {label}: {statusInfo.text}
+            {s.status === 'running' && s.progress > 0 && ` ${Math.round(s.progress * 100)}%`}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
 function RecordingRow({ entry }: { entry: RecordingEntry }) {
   const handleOpenDir = async () => {
     try {
@@ -56,6 +88,7 @@ function RecordingRow({ entry }: { entry: RecordingEntry }) {
             <span>音频 {formatBytes(entry.audio_size_bytes)}</span>
           )}
         </div>
+        <ExtractionProgress statuses={entry.extraction_status} />
       </div>
 
       <div className="flex gap-1.5 shrink-0 ml-3">
@@ -86,11 +119,19 @@ export default function RecordingHistory() {
   const { data: recordings, isLoading, error, refetch } = useQuery({
     queryKey: ['recordings', sessionId],
     queryFn: fetchRecordings,
-    // Refetch when sessionId changes (null = recording stopped, triggers refresh)
     refetchOnWindowFocus: true,
-    staleTime: 5000,
+    staleTime: 3000,
     retry: 3,
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
+    // Auto-refresh every 3s when any pipeline is still running
+    refetchInterval: (query) => {
+      const data = query.state.data
+      if (!data) return false
+      const hasRunning = data.some((r: RecordingEntry) =>
+        r.extraction_status?.some((s) => s.status === 'running')
+      )
+      return hasRunning ? 3000 : false
+    },
   })
 
   return (

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List
 
-from models.session import RecordingEntry
+from models.session import ExtractionStatusEntry, RecordingEntry
 
 
 def get_session_dir(base_dir: str, alias: str = "") -> Path:
@@ -71,6 +71,25 @@ def list_recordings() -> List[RecordingEntry]:
         # Use directory modification time as creation timestamp
         created_ts = datetime.fromtimestamp(child.stat().st_mtime, tz=timezone.utc)
 
+        # Read extraction status from session.db if it exists
+        extraction_status: list[ExtractionStatusEntry] = []
+        session_db = child / "session.db"
+        if session_db.exists():
+            try:
+                import sqlite3
+                conn = sqlite3.connect(str(session_db))
+                conn.row_factory = sqlite3.Row
+                for row in conn.execute("SELECT pipeline, status, progress, error_msg FROM extraction_status"):
+                    extraction_status.append(ExtractionStatusEntry(
+                        pipeline=row["pipeline"],
+                        status=row["status"],
+                        progress=row["progress"],
+                        error_msg=row["error_msg"],
+                    ))
+                conn.close()
+            except Exception:
+                pass
+
         entries.append(
             RecordingEntry(
                 dir_name=child.name,
@@ -80,6 +99,7 @@ def list_recordings() -> List[RecordingEntry]:
                 video_size_bytes=video_size,
                 audio_size_bytes=audio_size,
                 created_at=created_ts.isoformat(),
+                extraction_status=extraction_status,
             )
         )
 

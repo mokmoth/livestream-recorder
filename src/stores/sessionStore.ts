@@ -17,6 +17,13 @@ export interface SessionStatusResponse {
   error_message: string | null
 }
 
+export interface ExtractionStatus {
+  pipeline: string
+  status: string
+  progress: number
+  error_msg: string | null
+}
+
 export interface RecordingEntry {
   dir_name: string
   dir_path: string
@@ -25,6 +32,7 @@ export interface RecordingEntry {
   video_size_bytes: number
   audio_size_bytes: number
   created_at: string
+  extraction_status: ExtractionStatus[]
 }
 
 interface SessionStore {
