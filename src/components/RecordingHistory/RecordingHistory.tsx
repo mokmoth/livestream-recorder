@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { fetchRecordings, triggerRecordingAnalysis } from '../../lib/api'
@@ -57,9 +58,9 @@ function ExtractionProgress({ statuses }: { statuses: RecordingEntry['extraction
 function AnalysisStatus({ status, reportPath, onAnalyze }: {
   status: string | null
   reportPath: string | null
-  sessionId?: string
   onAnalyze?: () => void
 }) {
+  const [isTriggering, setIsTriggering] = useState(false)
   if (!status && !onAnalyze) return null
 
   const labels: Record<string, { text: string; className: string }> = {
@@ -67,14 +68,18 @@ function AnalysisStatus({ status, reportPath, onAnalyze }: {
     done: { text: '分析完成', className: 'text-green-400' },
     error: { text: '分析失败', className: 'text-red-400' },
   }
-  const info = status ? labels[status] : null
+  const displayStatus = isTriggering ? 'running' : status
+  const info = displayStatus ? labels[displayStatus] : null
 
   return (
     <div className="flex items-center gap-1.5 mt-0.5">
       {info && <span className={`text-xs ${info.className}`}>{info.text}</span>}
-      {(!status || status === 'error') && onAnalyze && (
+      {(!displayStatus || status === 'error') && onAnalyze && !isTriggering && (
         <button
-          onClick={onAnalyze}
+          onClick={async () => {
+            setIsTriggering(true)
+            await onAnalyze()
+          }}
           className="px-2 py-0.5 text-xs bg-purple-600/80 hover:bg-purple-500 text-white rounded transition-colors"
         >
           {status === 'error' ? '重新分析' : '分析'}
