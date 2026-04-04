@@ -153,11 +153,14 @@ class ContentAnalyzer:
         url = f"{self._cloud.base_url}/chat/completions"
         body = {"model": self._cloud.model, "messages": [{"role": "user", "content": prompt}],
                 "max_tokens": 4096, "temperature": 0.3}
-        resp = self._cloud._http.post(url, headers=self._cloud._auth_headers(), json=body)
+        logger.debug("AI request to {} (prompt length={})", url, len(prompt))
+        resp = self._cloud._http.post(url, headers=self._cloud._auth_headers(), json=body, timeout=120.0)
         resp.raise_for_status()
         data = resp.json()
         choices = data.get("choices", [])
-        return choices[0].get("message", {}).get("content", "") if choices else ""
+        result = choices[0].get("message", {}).get("content", "") if choices else ""
+        logger.debug("AI response received (length={})", len(result))
+        return result
 
     @staticmethod
     def _parse_json_response(response: str) -> dict:

@@ -35,7 +35,7 @@ class CloudAPIClient:
         self.model = model
         self._api_key = api_key
         self._available = False
-        self._http = httpx.Client(timeout=60.0)
+        self._http = httpx.Client(timeout=120.0)
 
     @property
     def available(self) -> bool:

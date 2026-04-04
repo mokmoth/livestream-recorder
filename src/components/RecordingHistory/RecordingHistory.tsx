@@ -61,6 +61,12 @@ function AnalysisStatus({ status, reportPath, onAnalyze }: {
   onAnalyze?: () => void
 }) {
   const [isTriggering, setIsTriggering] = useState(false)
+
+  // Reset local trigger state when backend reports a real status
+  if (isTriggering && status && status !== 'running') {
+    setIsTriggering(false)
+  }
+
   if (!status && !onAnalyze) return null
 
   const labels: Record<string, { text: string; className: string }> = {
