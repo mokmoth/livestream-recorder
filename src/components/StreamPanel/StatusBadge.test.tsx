@@ -13,9 +13,9 @@ describe('StatusBadge', () => {
     expect(screen.getByText('录制中')).toBeDefined()
   })
 
-  it('renders 处理中 label for processing status', () => {
-    render(<StatusBadge status="processing" />)
-    expect(screen.getByText('处理中')).toBeDefined()
+  it('renders 停止中 label for stopping status', () => {
+    render(<StatusBadge status="stopping" />)
+    expect(screen.getByText('停止中')).toBeDefined()
   })
 
   it('renders 错误 label for error status', () => {
@@ -41,8 +41,8 @@ describe('StatusBadge', () => {
     expect(badge.className).toContain('animate-pulse')
   })
 
-  it('applies yellow class for processing status', () => {
-    render(<StatusBadge status="processing" />)
+  it('applies yellow class for stopping status', () => {
+    render(<StatusBadge status="stopping" />)
     const badge = screen.getByTestId('status-badge')
     expect(badge.className).toContain('yellow')
   })

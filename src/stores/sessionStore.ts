@@ -16,6 +16,16 @@ export interface SessionStatusResponse {
   error_message: string | null
 }
 
+export interface RecordingEntry {
+  dir_name: string
+  dir_path: string
+  video_path: string | null
+  audio_path: string | null
+  video_size_bytes: number
+  audio_size_bytes: number
+  created_at: string
+}
+
 interface SessionStore {
   region: RegionCoords | null
   sessionId: string | null

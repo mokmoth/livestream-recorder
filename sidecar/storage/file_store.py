@@ -2,8 +2,11 @@
 
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import List
+
+from models.session import RecordingEntry
 
 
 def get_session_dir(base_dir: str, alias: str = "") -> Path:
@@ -42,3 +45,43 @@ def get_default_base_dir() -> str:
         base = Path(xdg_data) if xdg_data else Path.home() / ".local" / "share"
 
     return str(base / "LivestreamRecorder" / "sessions")
+
+
+def list_recordings() -> List[RecordingEntry]:
+    """
+    Scan the sessions directory and return metadata for each recording.
+
+    Returns a list of RecordingEntry sorted by creation time (newest first).
+    """
+    base_dir = Path(get_default_base_dir())
+    if not base_dir.exists():
+        return []
+
+    entries: List[RecordingEntry] = []
+    for child in base_dir.iterdir():
+        if not child.is_dir():
+            continue
+
+        video = child / "screen.mp4"
+        audio = child / "audio.wav"
+
+        video_size = video.stat().st_size if video.exists() else 0
+        audio_size = audio.stat().st_size if audio.exists() else 0
+
+        # Use directory modification time as creation timestamp
+        created_ts = datetime.fromtimestamp(child.stat().st_mtime, tz=timezone.utc)
+
+        entries.append(
+            RecordingEntry(
+                dir_name=child.name,
+                dir_path=str(child),
+                video_path=str(video) if video.exists() and video_size > 0 else None,
+                audio_path=str(audio) if audio.exists() and audio_size > 0 else None,
+                video_size_bytes=video_size,
+                audio_size_bytes=audio_size,
+                created_at=created_ts.isoformat(),
+            )
+        )
+
+    entries.sort(key=lambda e: e.created_at, reverse=True)
+    return entries

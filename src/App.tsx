@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import RegionSelector from './components/RegionOverlay/RegionSelector'
 import RecordingBorder from './components/StreamPanel/RecordingBorder'
+import RecordingHistory from './components/RecordingHistory/RecordingHistory'
 import StreamPanel from './components/StreamPanel/StreamPanel'
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
+      retry: 3,
+      retryDelay: (attempt: number) => Math.min(1000 * 2 ** attempt, 5000),
       refetchOnWindowFocus: false,
     },
   },
@@ -31,8 +33,9 @@ function AppContent() {
           LiveStream Recorder
         </h1>
       </header>
-      <div className="p-6">
+      <div className="p-6 flex flex-col gap-6">
         <StreamPanel />
+        <RecordingHistory />
       </div>
     </main>
   )

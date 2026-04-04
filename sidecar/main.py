@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
 from api.health import router as health_router
+from api.recordings import router as recordings_router
 from api.session import router as session_router
 
 
@@ -44,13 +45,18 @@ app = FastAPI(title="LiveStream Recorder Sidecar", version="0.1.0", lifespan=lif
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["tauri://localhost", "https://tauri.localhost"],
+    allow_origins=[
+        "tauri://localhost",
+        "https://tauri.localhost",
+        "http://localhost:1420",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 app.include_router(health_router)
+app.include_router(recordings_router)
 app.include_router(session_router)
 
 

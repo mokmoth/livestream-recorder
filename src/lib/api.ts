@@ -1,6 +1,9 @@
-import { RegionCoords, SessionStatusResponse } from '../stores/sessionStore'
+import { RegionCoords, SessionStatusResponse, RecordingEntry } from '../stores/sessionStore'
 
-const SIDECAR_URL = 'http://127.0.0.1:8008'
+// In dev mode (Vite), proxy through /sidecar to avoid WKWebView blocking direct localhost fetch.
+// In production (Tauri custom protocol), use the direct sidecar URL.
+const isDev = import.meta.env.DEV
+const SIDECAR_URL = isDev ? '/sidecar' : 'http://127.0.0.1:8008'
 
 interface StartSessionConfig {
   region: RegionCoords
@@ -63,4 +66,15 @@ export async function fetchSessionStatus(
   })
 
   return handleResponse<SessionStatusResponse>(response)
+}
+
+export async function fetchRecordings(): Promise<RecordingEntry[]> {
+  const response = await fetch(`${SIDECAR_URL}/recordings`).catch(
+    (err: unknown) => {
+      throw new Error(
+        `Failed to connect to sidecar: ${err instanceof Error ? err.message : String(err)}`
+      )
+    }
+  )
+  return handleResponse<RecordingEntry[]>(response)
 }

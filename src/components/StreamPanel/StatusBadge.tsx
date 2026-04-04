@@ -1,4 +1,4 @@
-type StatusType = 'idle' | 'recording' | 'processing' | 'error'
+type StatusType = 'idle' | 'recording' | 'stopping' | 'error'
 
 interface StatusBadgeProps {
   status: StatusType
@@ -18,8 +18,8 @@ const STATUS_CONFIG: Record<
     className:
       'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-900 text-red-300 animate-pulse',
   },
-  processing: {
-    label: '处理中',
+  stopping: {
+    label: '停止中',
     className:
       'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-900 text-yellow-300',
   },

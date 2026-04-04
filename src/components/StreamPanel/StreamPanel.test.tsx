@@ -12,8 +12,7 @@ const mockUseSessionStatus = vi.fn(() => ({
 }))
 
 vi.mock('../../hooks/useSessionStatus', () => ({
-  useSessionStatus: (...args: Parameters<typeof import('../../hooks/useSessionStatus').useSessionStatus>) =>
-    mockUseSessionStatus(...args),
+  useSessionStatus: () => mockUseSessionStatus(),
 }))
 
 // Mock Tauri APIs

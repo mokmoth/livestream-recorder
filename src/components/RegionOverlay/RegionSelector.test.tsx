@@ -3,11 +3,11 @@ import { render, screen, fireEvent, act } from '@testing-library/react'
 import RegionSelector from './RegionSelector'
 
 // Mock Tauri APIs
-const mockEmit = vi.fn()
+const mockEmitTo = vi.fn()
 const mockClose = vi.fn()
 
 vi.mock('@tauri-apps/api/event', () => ({
-  emit: (...args: unknown[]) => mockEmit(...args),
+  emitTo: (...args: unknown[]) => mockEmitTo(...args),
 }))
 
 vi.mock('@tauri-apps/api/window', () => ({
@@ -47,7 +47,7 @@ describe('RegionSelector', () => {
     // Should be in adjust phase — confirm button appears
     expect(screen.getByTestId('confirm-button')).toBeDefined()
     // Should NOT have called emit or close yet
-    expect(mockEmit).not.toHaveBeenCalled()
+    expect(mockEmitTo).not.toHaveBeenCalled()
     expect(mockClose).not.toHaveBeenCalled()
   })
 
@@ -98,7 +98,7 @@ describe('RegionSelector', () => {
       fireEvent.click(confirmBtn)
     })
 
-    expect(mockEmit).toHaveBeenCalledWith('region:selected', {
+    expect(mockEmitTo).toHaveBeenCalledWith('main', 'region:selected', {
       x: 100,
       y: 100,
       width: 300,
@@ -115,11 +115,11 @@ describe('RegionSelector', () => {
       fireEvent.keyDown(overlay, { key: 'Escape' })
     })
 
-    expect(mockEmit).not.toHaveBeenCalled()
+    expect(mockEmitTo).not.toHaveBeenCalled()
     expect(mockClose).toHaveBeenCalled()
   })
 
-  it('Escape key cancels and closes in adjust phase without emitting', async () => {
+  it('Escape key in adjust phase resets to draw phase (does not close)', async () => {
     render(<RegionSelector />)
     const overlay = screen.getByTestId('region-overlay')
 
@@ -127,12 +127,18 @@ describe('RegionSelector', () => {
     fireEvent.mouseMove(overlay, { clientX: 400, clientY: 350 })
     fireEvent.mouseUp(overlay, { clientX: 400, clientY: 350 })
 
+    // Should be in adjust phase
+    expect(screen.getByTestId('confirm-button')).toBeDefined()
+
     await act(async () => {
       fireEvent.keyDown(overlay, { key: 'Escape' })
     })
 
-    expect(mockEmit).not.toHaveBeenCalled()
-    expect(mockClose).toHaveBeenCalled()
+    // Should reset to draw phase — confirm button gone, cursor back to crosshair
+    expect(screen.queryByTestId('confirm-button')).toBeNull()
+    expect(overlay.style.cursor).toBe('crosshair')
+    expect(mockEmitTo).not.toHaveBeenCalled()
+    expect(mockClose).not.toHaveBeenCalled()
   })
 
   it('Enter key confirms in adjust phase', async () => {
@@ -147,7 +153,7 @@ describe('RegionSelector', () => {
       fireEvent.keyDown(overlay, { key: 'Enter' })
     })
 
-    expect(mockEmit).toHaveBeenCalledWith('region:selected', expect.objectContaining({
+    expect(mockEmitTo).toHaveBeenCalledWith('main', 'region:selected', expect.objectContaining({
       x: 100,
       y: 100,
       width: 300,
@@ -170,7 +176,7 @@ describe('RegionSelector', () => {
       fireEvent.click(confirmBtn)
     })
 
-    expect(mockEmit).toHaveBeenCalledWith('region:selected', {
+    expect(mockEmitTo).toHaveBeenCalledWith('main', 'region:selected', {
       x: 100,
       y: 100,
       width: 300,
@@ -192,7 +198,7 @@ describe('RegionSelector', () => {
       fireEvent.click(confirmBtn)
     })
 
-    expect(mockEmit).toHaveBeenCalledWith('region:selected', expect.objectContaining({
+    expect(mockEmitTo).toHaveBeenCalledWith('main', 'region:selected', expect.objectContaining({
       width: 100,
       height: 100,
     }))

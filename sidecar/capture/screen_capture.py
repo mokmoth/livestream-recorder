@@ -1,11 +1,14 @@
 """Screen capture loop using mss for frame-by-frame screen region capture."""
 
+from __future__ import annotations
+
 import threading
 import time
-from typing import Callable
+from typing import Callable, Optional
 
 import mss
 import numpy as np
+from loguru import logger
 
 
 class ScreenCaptureLoop:
@@ -40,9 +43,15 @@ class ScreenCaptureLoop:
         self._session_start = session_start
         self._interval = 1.0 / fps
         self._running = False
-        self._thread: threading.Thread | None = None
+        self._thread: Optional[threading.Thread] = None
+        self._error: Optional[str] = None
+        self._on_error: Optional[Callable[[str], None]] = None
 
-    def start(self, on_frame: Callable[[np.ndarray, float], None]) -> None:
+    def start(
+        self,
+        on_frame: Callable[[np.ndarray, float], None],
+        on_error: Optional[Callable[[str], None]] = None,
+    ) -> None:
         """
         Start the capture thread.
 
@@ -50,8 +59,10 @@ class ScreenCaptureLoop:
             on_frame: Callback invoked with (frame, timestamp) for each captured frame.
                       frame: BGRA numpy array with shape (height, width, 4).
                       timestamp: Seconds since session_start (monotonic).
+            on_error: Optional callback invoked with error message if capture fails.
         """
         self._running = True
+        self._on_error = on_error
         self._thread = threading.Thread(
             target=self._capture_loop,
             args=(on_frame,),
@@ -67,19 +78,34 @@ class ScreenCaptureLoop:
             self._thread.join(timeout=5.0)
             self._thread = None
 
+    @property
+    def error(self) -> Optional[str]:
+        """Return the error message if the capture thread failed, else None."""
+        return self._error
+
     def _capture_loop(self, on_frame: Callable[[np.ndarray, float], None]) -> None:
         """Inner loop running in the capture thread."""
-        # mss must be instantiated inside the thread it will be used from
-        with mss.mss() as sct:
-            while self._running:
-                frame_start = time.monotonic()
-                screenshot = sct.grab(self._region)
-                # Convert to numpy array — mss returns BGRA pixels
-                frame = np.array(screenshot, dtype=np.uint8)
-                timestamp = time.monotonic() - self._session_start
-                on_frame(frame, timestamp)
+        try:
+            # mss must be instantiated inside the thread it will be used from
+            with mss.mss() as sct:
+                while self._running:
+                    frame_start = time.monotonic()
+                    screenshot = sct.grab(self._region)
+                    # Convert to numpy array — mss returns BGRA pixels
+                    frame = np.array(screenshot, dtype=np.uint8)
+                    timestamp = time.monotonic() - self._session_start
+                    on_frame(frame, timestamp)
 
-                elapsed = time.monotonic() - frame_start
-                sleep_time = max(0.0, self._interval - elapsed)
-                if sleep_time > 0:
-                    time.sleep(sleep_time)
+                    elapsed = time.monotonic() - frame_start
+                    sleep_time = max(0.0, self._interval - elapsed)
+                    if sleep_time > 0:
+                        time.sleep(sleep_time)
+        except Exception as exc:
+            self._running = False
+            self._error = str(exc)
+            logger.error("Screen capture loop crashed: {}", exc)
+            if self._on_error:
+                try:
+                    self._on_error(str(exc))
+                except Exception:
+                    pass

@@ -1,6 +1,9 @@
 """Pydantic models for session configuration and status."""
 
+from __future__ import annotations
+
 from enum import Enum
+from typing import Optional
 
 from pydantic import BaseModel
 
@@ -27,8 +30,20 @@ class SessionStatus(BaseModel):
 
     session_id: str
     state: SessionState
-    started_at: float | None = None
+    started_at: Optional[float] = None
     duration_seconds: float = 0.0
     file_size_bytes: int = 0
     cpu_percent: float = 0.0
-    error_message: str | None = None
+    error_message: Optional[str] = None
+
+
+class RecordingEntry(BaseModel):
+    """A completed recording on disk."""
+
+    dir_name: str
+    dir_path: str
+    video_path: Optional[str] = None
+    audio_path: Optional[str] = None
+    video_size_bytes: int = 0
+    audio_size_bytes: int = 0
+    created_at: str  # ISO 8601 timestamp

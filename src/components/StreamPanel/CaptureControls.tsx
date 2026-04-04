@@ -20,6 +20,14 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
 
   const openRegionSelector = useCallback(async () => {
     try {
+      // Close any leftover region-selector window from a previous attempt
+      try {
+        const existing = await WebviewWindow.getByLabel('region-selector')
+        if (existing) await existing.close()
+      } catch {
+        // Window doesn't exist — expected
+      }
+
       const unlisten = await listen<RegionCoords>('region:selected', (event) => {
         setRegion(event.payload)
         unlisten()
@@ -30,11 +38,24 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
         transparent: true,
         decorations: false,
         alwaysOnTop: true,
-        fullscreen: true,
         skipTaskbar: true,
+        x: 0,
+        y: 0,
+        width: window.screen.width,
+        height: window.screen.height,
       })
 
-      overlay.once('tauri://error', () => {
+      overlay.once('tauri://created', async () => {
+        try {
+          await overlay.setFocus()
+        } catch (e) {
+          console.warn('setFocus failed:', e)
+        }
+      })
+
+      overlay.once('tauri://error', (e) => {
+        console.error('region-selector window error:', e)
+        setError(`打开区域选择器失败: ${JSON.stringify(e)}`)
         unlisten()
       })
     } catch (err) {

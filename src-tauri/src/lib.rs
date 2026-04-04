@@ -32,7 +32,11 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
-                shutdown_sidecar(window.app_handle());
+                // Only shutdown sidecar when the main window is destroyed,
+                // not when overlay windows (region-selector, recording-border) close.
+                if window.label() == "main" {
+                    shutdown_sidecar(window.app_handle());
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![])

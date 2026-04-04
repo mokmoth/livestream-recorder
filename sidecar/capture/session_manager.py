@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 import psutil
+from loguru import logger
 
 from capture.audio_capture import start_audio_capture, stop_audio_capture
 from capture.ffmpeg_writer import FFmpegWriter
@@ -91,8 +92,13 @@ class SessionManager:
         def on_frame(frame, timestamp):  # noqa: ANN001
             writer.write_frame(frame)
 
+        def on_capture_error(error_msg: str) -> None:
+            self._transition_to_error(session_id, error_msg)
+
+        # Audio capture is non-fatal — may return None if device unavailable
         audio_proc = start_audio_capture(audio_path)
-        capture_loop.start(on_frame)
+
+        capture_loop.start(on_frame, on_error=on_capture_error)
 
         record = _SessionRecord(
             session_id=session_id,
@@ -184,6 +190,39 @@ class SessionManager:
     # ------------------------------------------------------------------
     # Private helpers
     # ------------------------------------------------------------------
+
+    def _transition_to_error(self, session_id: str, error_msg: str) -> None:
+        """Transition a session to the error state (called from background threads)."""
+        record = self._sessions.get(session_id)
+        if record is None or record.state != SessionState.recording:
+            return
+
+        logger.error("Session {} transitioning to error: {}", session_id, error_msg)
+
+        # Stop components gracefully
+        if record.video_writer is not None:
+            try:
+                record.video_writer.close()
+            except Exception:
+                pass
+
+        if record.audio_proc is not None:
+            try:
+                stop_audio_capture(record.audio_proc)
+            except Exception:
+                pass
+
+        error_record = _SessionRecord(
+            session_id=record.session_id,
+            state=SessionState.error,
+            config=record.config,
+            session_dir=record.session_dir,
+            video_path=record.video_path,
+            audio_path=record.audio_path,
+            session_start=record.session_start,
+            error_message=error_msg,
+        )
+        self._sessions[session_id] = error_record
 
     def _generate_session_id(self) -> str:
         """Generate a unique session ID using timestamp + UUID fragment."""

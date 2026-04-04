@@ -4,7 +4,7 @@ import StatusBadge from './StatusBadge'
 import CaptureControls from './CaptureControls'
 import StatsStrip from './StatsStrip'
 
-type SessionState = 'idle' | 'recording' | 'processing' | 'error'
+type SessionState = 'idle' | 'recording' | 'stopping' | 'error'
 
 export default function StreamPanel() {
   const { region, sessionId } = useSessionStore()

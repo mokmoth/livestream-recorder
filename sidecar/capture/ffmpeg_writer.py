@@ -1,8 +1,10 @@
 """FFmpeg video writer that encodes raw BGRA frames to H.264 MP4."""
 
 import subprocess
+import threading
 
 import numpy as np
+from loguru import logger
 
 
 class FFmpegWriter:
@@ -37,6 +39,7 @@ class FFmpegWriter:
         ffmpeg_args = [
             "ffmpeg",
             "-y",                             # Overwrite output
+            "-loglevel", "error",             # Only log errors to stderr
             "-f", "rawvideo",
             "-vcodec", "rawvideo",
             "-s", f"{width}x{height}",        # Frame dimensions
@@ -54,8 +57,25 @@ class FFmpegWriter:
             ffmpeg_args,
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
         )
+
+        # Drain stderr in a background thread to prevent pipe buffer deadlock.
+        # Without this, FFmpeg blocks when stderr buffer fills (~64KB).
+        self._stderr_chunks: list[bytes] = []
+        self._stderr_thread = threading.Thread(
+            target=self._drain_stderr, daemon=True, name="FFmpegStderrDrain"
+        )
+        self._stderr_thread.start()
+
+    def _drain_stderr(self) -> None:
+        """Read stderr continuously to prevent pipe buffer from filling up."""
+        try:
+            assert self._proc.stderr is not None
+            for chunk in iter(lambda: self._proc.stderr.read(4096), b""):
+                self._stderr_chunks.append(chunk)
+        except (OSError, ValueError):
+            pass
 
     def write_frame(self, frame: np.ndarray) -> None:
         """
@@ -96,3 +116,16 @@ class FFmpegWriter:
         except subprocess.TimeoutExpired:
             self._proc.kill()
             self._proc.wait()
+
+        # Wait for stderr drain thread to finish
+        self._stderr_thread.join(timeout=5.0)
+        stderr_output = b"".join(self._stderr_chunks).decode(errors="replace")
+
+        if self._proc.returncode not in (0, None):
+            logger.error(
+                "FFmpeg video writer exited with code {}: {}",
+                self._proc.returncode,
+                stderr_output[-500:] if stderr_output else "(no stderr)",
+            )
+        else:
+            logger.info("FFmpeg video writer closed successfully: {}", self._output_path)

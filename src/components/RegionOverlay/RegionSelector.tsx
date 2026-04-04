@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { emit } from '@tauri-apps/api/event'
+import { emitTo } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { RegionCoords } from '../../stores/sessionStore'
 
@@ -117,7 +117,11 @@ export default function RegionSelector() {
       width: Math.max(region.width, MIN_SIZE),
       height: Math.max(region.height, MIN_SIZE),
     }
-    await emit('region:selected', finalRegion)
+    try {
+      await emitTo('main', 'region:selected', finalRegion)
+    } catch (e) {
+      console.error('emitTo region:selected failed:', e)
+    }
     await getCurrentWindow().close()
   }, [region])
 
@@ -125,16 +129,31 @@ export default function RegionSelector() {
     await getCurrentWindow().close()
   }, [])
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
+  // Reset back to draw phase so user can redraw the selection
+  const resetRegion = useCallback(() => {
+    setRegion(null)
+    setDrag(null)
+    setPhase('draw')
+    adjustDragRef.current = null
+  }, [])
+
+  // Use window-level keyboard listener — more reliable than onKeyDown on a div
+  // because it doesn't depend on DOM focus which can be lost in transparent windows.
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        cancelRegion()
+        if (phase === 'adjust') {
+          resetRegion()
+        } else {
+          cancelRegion()
+        }
       } else if (e.key === 'Enter' && phase === 'adjust') {
         confirmRegion()
       }
-    },
-    [phase, confirmRegion, cancelRegion]
-  )
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [phase, confirmRegion, cancelRegion, resetRegion])
 
   // Draw phase handlers
   const handleMouseDown = useCallback(
@@ -256,7 +275,6 @@ export default function RegionSelector() {
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
-      onKeyDown={handleKeyDown}
       style={{
         position: 'fixed',
         inset: 0,
@@ -266,6 +284,49 @@ export default function RegionSelector() {
         userSelect: 'none',
       }}
     >
+      {/* Always-visible close button at top-right */}
+      <button
+        data-testid="close-overlay-button"
+        onClick={(e) => { e.stopPropagation(); cancelRegion() }}
+        onMouseDown={(e) => e.stopPropagation()}
+        style={{
+          position: 'fixed',
+          top: 16,
+          right: 16,
+          zIndex: 10010,
+          padding: '8px 16px',
+          backgroundColor: 'rgba(220, 38, 38, 0.85)',
+          color: 'white',
+          border: 'none',
+          borderRadius: '8px',
+          cursor: 'pointer',
+          fontSize: '14px',
+          fontWeight: 600,
+          backdropFilter: 'blur(4px)',
+        }}
+      >
+        ✕ 关闭
+      </button>
+      {/* Hint text at top-center */}
+      {phase === 'draw' && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 16,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 10010,
+            color: 'white',
+            fontSize: '14px',
+            backgroundColor: 'rgba(0,0,0,0.6)',
+            padding: '8px 16px',
+            borderRadius: '8px',
+            pointerEvents: 'none',
+          }}
+        >
+          拖拽鼠标画出录制区域 · 按 Esc 关闭
+        </div>
+      )}
       {/* Draw phase: rubber-band rectangle */}
       {drawingRect && drawingRect.width > 0 && drawingRect.height > 0 && (
         <div
@@ -314,26 +375,48 @@ export default function RegionSelector() {
             />
           ))}
 
-          {/* Confirm button */}
-          <button
-            data-testid="confirm-button"
-            onClick={confirmRegion}
+          {/* Confirm / Reset buttons */}
+          <div
             style={{
               position: 'fixed',
-              left: region.x + region.width / 2 - 60,
+              left: region.x + region.width / 2 - 80,
               top: region.y + region.height + 12,
               zIndex: 10002,
-              padding: '8px 20px',
-              backgroundColor: '#3b82f6',
-              color: 'white',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontSize: '14px',
+              display: 'flex',
+              gap: '8px',
             }}
           >
-            确认选区
-          </button>
+            <button
+              data-testid="reset-button"
+              onClick={resetRegion}
+              style={{
+                padding: '8px 16px',
+                backgroundColor: '#6b7280',
+                color: 'white',
+                border: 'none',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                fontSize: '14px',
+              }}
+            >
+              重新选
+            </button>
+            <button
+              data-testid="confirm-button"
+              onClick={confirmRegion}
+              style={{
+                padding: '8px 20px',
+                backgroundColor: '#3b82f6',
+                color: 'white',
+                border: 'none',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                fontSize: '14px',
+              }}
+            >
+              确认选区
+            </button>
+          </div>
         </>
       )}
 

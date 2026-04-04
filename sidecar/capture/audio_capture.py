@@ -3,7 +3,13 @@
 import signal
 import subprocess
 import sys
+import threading
 from typing import Optional
+
+from loguru import logger
+
+# Module-level store for stderr drain threads (keyed by process id)
+_stderr_threads: dict[int, tuple[threading.Thread, list[bytes]]] = {}
 
 
 def detect_platform() -> str:
@@ -21,7 +27,7 @@ def detect_platform() -> str:
         return "linux"
 
 
-def start_audio_capture(output_path: str) -> subprocess.Popen:
+def start_audio_capture(output_path: str) -> Optional[subprocess.Popen]:
     """
     Launch an FFmpeg subprocess that captures system audio to a WAV file.
 
@@ -35,7 +41,8 @@ def start_audio_capture(output_path: str) -> subprocess.Popen:
         output_path: Absolute path for the output WAV file.
 
     Returns:
-        Running subprocess.Popen instance. Call stop_audio_capture() to stop it.
+        Running subprocess.Popen instance, or None if audio capture could not start.
+        Call stop_audio_capture() to stop it.
     """
     platform = detect_platform()
 
@@ -43,6 +50,7 @@ def start_audio_capture(output_path: str) -> subprocess.Popen:
         ffmpeg_args = [
             "ffmpeg",
             "-y",
+            "-loglevel", "error",
             "-f", "avfoundation",
             "-i", ":0",            # Default audio device on macOS
             "-ac", "1",            # Mono
@@ -54,6 +62,7 @@ def start_audio_capture(output_path: str) -> subprocess.Popen:
         ffmpeg_args = [
             "ffmpeg",
             "-y",
+            "-loglevel", "error",
             "-f", "dshow",
             "-i", "audio=default",
             "-ac", "1",
@@ -66,6 +75,7 @@ def start_audio_capture(output_path: str) -> subprocess.Popen:
         ffmpeg_args = [
             "ffmpeg",
             "-y",
+            "-loglevel", "error",
             "-f", "pulse",
             "-i", "default",
             "-ac", "1",
@@ -74,16 +84,36 @@ def start_audio_capture(output_path: str) -> subprocess.Popen:
             output_path,
         ]
 
-    proc = subprocess.Popen(
-        ffmpeg_args,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    return proc
+    try:
+        proc = subprocess.Popen(
+            ffmpeg_args,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        # Drain stderr in background to prevent pipe buffer deadlock
+        chunks: list[bytes] = []
+        def _drain() -> None:
+            try:
+                assert proc.stderr is not None
+                for chunk in iter(lambda: proc.stderr.read(4096), b""):
+                    chunks.append(chunk)
+            except (OSError, ValueError):
+                pass
+        t = threading.Thread(target=_drain, daemon=True, name="AudioStderrDrain")
+        t.start()
+        _stderr_threads[proc.pid] = (t, chunks)
+        logger.info("Audio capture started (pid={})", proc.pid)
+        return proc
+    except FileNotFoundError:
+        logger.warning("FFmpeg not found — audio capture disabled")
+        return None
+    except Exception as exc:
+        logger.warning("Failed to start audio capture: {}", exc)
+        return None
 
 
-def stop_audio_capture(proc: subprocess.Popen) -> None:
+def stop_audio_capture(proc: Optional[subprocess.Popen]) -> None:
     """
     Cleanly stop an FFmpeg audio capture subprocess.
 
@@ -93,18 +123,37 @@ def stop_audio_capture(proc: subprocess.Popen) -> None:
     Args:
         proc: The subprocess.Popen instance returned by start_audio_capture().
     """
-    if proc.poll() is not None:
-        # Process already exited
+    if proc is None:
         return
 
-    try:
-        if sys.platform == "win32":
-            proc.terminate()
-        else:
-            proc.send_signal(signal.SIGTERM)
-        proc.wait(timeout=5.0)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
-    except OSError:
-        pass
+    already_exited = proc.poll() is not None
+
+    if not already_exited:
+        try:
+            if sys.platform == "win32":
+                proc.terminate()
+            else:
+                proc.send_signal(signal.SIGTERM)
+            proc.wait(timeout=5.0)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        except OSError:
+            pass
+
+    # Collect drained stderr
+    stderr_output = ""
+    entry = _stderr_threads.pop(proc.pid, None)
+    if entry:
+        t, chunks = entry
+        t.join(timeout=5.0)
+        stderr_output = b"".join(chunks).decode(errors="replace")
+
+    if proc.returncode not in (0, None, -signal.SIGTERM if sys.platform != "win32" else -1):
+        logger.warning(
+            "FFmpeg audio capture exited with code {}: {}",
+            proc.returncode,
+            stderr_output[-500:] if stderr_output else "(no stderr)",
+        )
+    elif already_exited:
+        logger.warning("FFmpeg audio capture had already exited (code={}) before stop was called", proc.returncode)
