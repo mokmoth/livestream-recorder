@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { fetchRecordings, triggerRecordingAnalysis } from '../../lib/api'
@@ -60,30 +60,35 @@ function AnalysisStatus({ status, reportPath, onAnalyze }: {
   reportPath: string | null
   onAnalyze?: () => void
 }) {
-  const [isTriggering, setIsTriggering] = useState(false)
+  const [localPending, setLocalPending] = useState(false)
 
-  // Reset local trigger state when backend reports a real status
-  if (isTriggering && status && status !== 'running') {
-    setIsTriggering(false)
-  }
+  // Backend status always takes precedence over local pending state
+  const displayStatus = status || (localPending ? 'running' : null)
 
-  if (!status && !onAnalyze) return null
+  // Reset local pending when backend catches up
+  useEffect(() => {
+    if (localPending && status && status !== 'running') {
+      setLocalPending(false)
+    }
+  }, [status, localPending])
+
+  if (!displayStatus && !onAnalyze) return null
 
   const labels: Record<string, { text: string; className: string }> = {
     running: { text: '分析中...', className: 'text-yellow-400 animate-pulse' },
     done: { text: '分析完成', className: 'text-green-400' },
     error: { text: '分析失败', className: 'text-red-400' },
   }
-  const displayStatus = isTriggering ? 'running' : status
   const info = displayStatus ? labels[displayStatus] : null
+  const canTrigger = !localPending && (!status || status === 'error')
 
   return (
     <div className="flex items-center gap-1.5 mt-0.5">
       {info && <span className={`text-xs ${info.className}`}>{info.text}</span>}
-      {(!displayStatus || status === 'error') && onAnalyze && !isTriggering && (
+      {canTrigger && onAnalyze && (
         <button
           onClick={async () => {
-            setIsTriggering(true)
+            setLocalPending(true)
             await onAnalyze()
           }}
           className="px-2 py-0.5 text-xs bg-purple-600/80 hover:bg-purple-500 text-white rounded transition-colors"
