@@ -1,6 +1,5 @@
 #!/bin/bash
 # Dev mode: run sidecar from Python source instead of PyInstaller binary.
-# This avoids PyInstaller packaging issues with native extensions (cv2, websockets).
-# For production builds, replace this with a PyInstaller-compiled binary.
-SCRIPT_DIR="$(cd "$(dirname "$0")/../../../sidecar" && pwd)"
-exec /opt/homebrew/bin/python3.11 "$SCRIPT_DIR/main.py"
+SIDECAR_DIR="/Users/ricelin/Projects/livestream-recorder/sidecar"
+cd "$SIDECAR_DIR"
+exec /opt/homebrew/bin/python3.11 main.py
