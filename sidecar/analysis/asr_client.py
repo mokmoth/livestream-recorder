@@ -197,7 +197,7 @@ async def _transcribe_async(
 
     try:
         import websockets.client  # Lazy import for PyInstaller compat
-        async with websockets.client.connect(_WSS_URL, additional_headers=headers) as ws:
+        async with websockets.client.connect(_WSS_URL, extra_headers=headers) as ws:
             # 1. Send full client request (seq=1)
             seq = 1
             await ws.send(_build_full_client_request(seq))
