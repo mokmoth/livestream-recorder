@@ -36,16 +36,22 @@ class FFmpegWriter:
         self._height = height
         self._closed = False
 
+        # libx264 requires even width and height — pad if needed
+        pad_w = width + (width % 2)
+        pad_h = height + (height % 2)
+        needs_pad = pad_w != width or pad_h != height
+
         ffmpeg_args = [
             "ffmpeg",
             "-y",                             # Overwrite output
             "-loglevel", "error",             # Only log errors to stderr
             "-f", "rawvideo",
             "-vcodec", "rawvideo",
-            "-s", f"{width}x{height}",        # Frame dimensions
+            "-s", f"{width}x{height}",        # Frame dimensions (original)
             "-pix_fmt", "bgra",               # Input pixel format (mss output)
             "-r", str(fps),                   # Input frame rate
             "-i", "pipe:0",                   # Read from stdin
+            *(["-vf", f"pad={pad_w}:{pad_h}:0:0:black"] if needs_pad else []),
             "-vcodec", "libx264",
             "-pix_fmt", "yuv420p",            # H.264 requires planar YUV
             "-preset", "ultrafast",           # Minimize encoding latency
@@ -92,6 +98,14 @@ class FFmpegWriter:
             raise RuntimeError("FFmpegWriter.write_frame() called after close()")
         if self._proc.stdin is None:
             raise RuntimeError("FFmpeg stdin pipe is unavailable")
+        # Check if FFmpeg process is still alive
+        if self._proc.poll() is not None:
+            stderr = b"".join(self._stderr_chunks).decode(errors="replace")
+            raise BrokenPipeError(
+                f"FFmpeg exited with code {self._proc.returncode} before write. "
+                f"Expected {self._width}x{self._height}, frame shape {frame.shape}. "
+                f"Stderr: {stderr[-300:]}"
+            )
         self._proc.stdin.write(frame.tobytes())
 
     def close(self) -> None:
