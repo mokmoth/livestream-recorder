@@ -52,7 +52,7 @@ def _build_full_client_request(seq: int) -> bytes:
     header = _build_header(_MSG_FULL_CLIENT_REQUEST, _FLAG_POS_SEQUENCE)
     payload = {
         "user": {"uid": "livestream-recorder"},
-        "audio": {"format": "wav", "codec": "raw", "rate": 16000, "bits": 16, "channel": 1},
+        "audio": {"format": "pcm", "codec": "raw", "rate": 16000, "bits": 16, "channel": 1},
         "request": {
             "model_name": "bigmodel",
             "enable_itn": True,
