@@ -153,11 +153,11 @@ class PipelineOrchestrator:
         if not self._enabled:
             return
 
-        # Stop the analysis loop thread
+        # Stop the analysis loop thread (non-blocking — give it 2s max)
         self._running = False
         self._frame_event.set()  # Wake it up so it can exit
         if self._analysis_thread is not None:
-            self._analysis_thread.join(timeout=10.0)
+            self._analysis_thread.join(timeout=2.0)
 
         if self._db:
             video_status = self._db.get_status("video")
@@ -172,12 +172,10 @@ class PipelineOrchestrator:
                 target=self._run_audio_processing, daemon=True, name="AudioTranscriberPost",
             )
             self._audio_thread.start()
-            self._audio_thread.join()
+            # Do NOT join — audio processing runs in background.
+            # Status is tracked via extraction_status table.
 
-        if self._cloud:
-            self._cloud.close()
-
-        logger.info("Extraction pipelines stopped")
+        logger.info("Extraction pipelines stopped (audio processing in background)")
 
     def _run_audio_processing(self) -> None:
         try:
@@ -187,3 +185,7 @@ class PipelineOrchestrator:
             logger.error("Post-recording audio processing failed: {}", exc)
             if self._db:
                 self._db.set_status("audio", "error", error_msg=str(exc))
+        finally:
+            if self._cloud:
+                self._cloud.close()
+            logger.info("Audio background processing finished")

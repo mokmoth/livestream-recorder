@@ -136,10 +136,11 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     if (!sessionId) return
     setError(null)
     setIsStopping(true)
+    // Close border window immediately for responsive UX
+    await closeBorderWindow()
     try {
       await stopSession(sessionId)
       setSessionId(null)
-      await closeBorderWindow()
     } catch (err) {
       setError(`停止失败: ${err instanceof Error ? err.message : String(err)}`)
     } finally {

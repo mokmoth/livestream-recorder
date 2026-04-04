@@ -33,6 +33,7 @@ def test_orchestrator_start_creates_db(env):
     orch.start(env["session_dir"], env["audio_path"], config, session_start=time.monotonic())
     assert os.path.exists(os.path.join(env["session_dir"], "session.db"))
     orch.stop()
+    time.sleep(0.5)  # Allow background audio thread to finish with test data
 
 
 def test_orchestrator_stop_sets_done_status(env):
@@ -42,6 +43,7 @@ def test_orchestrator_stop_sets_done_status(env):
     frame = np.random.randint(0, 255, (100, 100, 4), dtype=np.uint8)
     orch.on_frame(frame, 0.5)
     orch.stop()
+    time.sleep(0.5)  # Allow background audio thread to finish with test data
     db = orch.db
     assert db is not None
     statuses = db.get_all_statuses()
@@ -66,3 +68,4 @@ def test_orchestrator_on_frame_dispatches(env):
     orch.on_frame(frame, 1.0)
     orch.on_frame(frame, 3.0)
     orch.stop()
+    time.sleep(0.5)  # Allow background audio thread to finish with test data
