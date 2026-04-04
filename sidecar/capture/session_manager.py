@@ -116,7 +116,10 @@ class SessionManager:
 
         def on_frame(frame, timestamp):  # noqa: ANN001
             writer.write_frame(frame)
-            orchestrator.on_frame(frame, timestamp)
+            try:
+                orchestrator.on_frame(frame, timestamp)
+            except Exception:
+                pass  # Never let analysis errors kill the recording
 
         capture_loop.start(on_frame, on_error=on_capture_error)
 

@@ -35,6 +35,8 @@ pub fn run() {
                 // Only shutdown sidecar when the main window is destroyed,
                 // not when overlay windows (region-selector, recording-border) close.
                 if window.label() == "main" {
+                    // Close all overlay windows before shutting down
+                    close_overlay_windows(window.app_handle());
                     shutdown_sidecar(window.app_handle());
                 }
             }
@@ -42,6 +44,14 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+fn close_overlay_windows(app: &tauri::AppHandle) {
+    for label in &["recording-border", "region-selector"] {
+        if let Some(win) = app.get_webview_window(label) {
+            let _ = win.destroy();
+        }
+    }
 }
 
 fn shutdown_sidecar(app: &tauri::AppHandle) {
