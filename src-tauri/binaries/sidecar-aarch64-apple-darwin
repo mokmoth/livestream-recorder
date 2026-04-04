@@ -1,5 +1,4 @@
 #!/bin/bash
-# Dev mode: run sidecar from Python source instead of PyInstaller binary.
 SIDECAR_DIR="/Users/ricelin/Projects/livestream-recorder/sidecar"
 cd "$SIDECAR_DIR"
-exec /opt/homebrew/bin/python3.11 main.py
+exec /opt/homebrew/bin/python3.11 main.py 2>&1 | tee /tmp/sidecar.log
