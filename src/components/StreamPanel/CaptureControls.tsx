@@ -14,7 +14,9 @@ interface CaptureControlsProps {
 
 export default function CaptureControls({ isRecording }: CaptureControlsProps) {
   const { region, sessionId, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, asrMode, whisperModel, danmakuRegion, audioDeviceIndex,
-          setRegion, setSessionId, setFps, setAlias, setEnableAnalysis, setApiBaseUrl, setApiModel, setApiKey, setAsrAppKey, setAsrAccessKey, setAsrMode, setWhisperModel, setAudioDeviceIndex } =
+          contentType, customPrompt, autoAnalyze,
+          setRegion, setSessionId, setFps, setAlias, setEnableAnalysis, setApiBaseUrl, setApiModel, setApiKey, setAsrAppKey, setAsrAccessKey, setAsrMode, setWhisperModel, setAudioDeviceIndex,
+          setContentType, setCustomPrompt, setAutoAnalyze } =
     useSessionStore()
   const { data: audioDevices } = useQuery({
     queryKey: ['audio-devices'],
@@ -132,6 +134,9 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
         asr_mode: asrMode,
         whisper_model: whisperModel,
         audio_device_index: audioDeviceIndex,
+        content_type: contentType,
+        custom_prompt: customPrompt,
+        auto_analyze: autoAnalyze,
       })
       setSessionId(response.session_id)
       spawnBorderWindow(region)
@@ -140,7 +145,7 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     } finally {
       setIsStarting(false)
     }
-  }, [region, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, asrMode, whisperModel, danmakuRegion, audioDeviceIndex, setSessionId, spawnBorderWindow])
+  }, [region, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, asrMode, whisperModel, danmakuRegion, audioDeviceIndex, contentType, customPrompt, autoAnalyze, setSessionId, spawnBorderWindow])
 
   const handleStop = useCallback(async () => {
     if (!sessionId) return
@@ -296,6 +301,40 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
                     <option value="large-v3">Whisper large-v3 (最慢，最准确)</option>
                   </select>
                 )}
+              </div>
+
+              {/* Content analysis settings */}
+              <div className="border-t border-gray-700 pt-2 mt-2">
+                <p className="text-xs text-gray-500 mb-1">内容分析配置</p>
+
+                <select
+                  value={contentType}
+                  onChange={(e) => setContentType(e.target.value)}
+                  className="px-2 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 w-full"
+                >
+                  <option value="auto">自动识别内容类型</option>
+                  <option value="ecommerce">电商直播</option>
+                  <option value="education">知识教育</option>
+                  <option value="custom">自定义</option>
+                </select>
+
+                <textarea
+                  placeholder="自定义分析提示词（可选，如：重点关注价格变化和促销力度）"
+                  value={customPrompt}
+                  onChange={(e) => setCustomPrompt(e.target.value)}
+                  rows={2}
+                  className="mt-1 px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500 w-full resize-none"
+                />
+
+                <label className="flex items-center gap-2 text-sm text-gray-300 mt-1">
+                  <input
+                    type="checkbox"
+                    checked={autoAnalyze}
+                    onChange={(e) => setAutoAnalyze(e.target.checked)}
+                    className="rounded border-gray-600 bg-gray-700"
+                  />
+                  录制结束后自动分析
+                </label>
               </div>
             </>
           )}

@@ -19,6 +19,9 @@ interface StartSessionConfig {
   asr_mode?: string
   whisper_model?: string
   audio_device_index?: number
+  content_type?: string
+  custom_prompt?: string
+  auto_analyze?: boolean
 }
 
 async function handleResponse<T>(response: Response): Promise<T> {
@@ -51,6 +54,9 @@ export async function startSession(
     asr_mode: config.asr_mode ?? 'auto',
     whisper_model: config.whisper_model ?? 'base',
     audio_device_index: config.audio_device_index ?? 0,
+    content_type: config.content_type ?? 'auto',
+    custom_prompt: config.custom_prompt ?? '',
+    auto_analyze: config.auto_analyze ?? true,
   }
 
   const response = await fetch(`${SIDECAR_URL}/session/start`, {
@@ -97,6 +103,38 @@ export async function fetchRecordings(): Promise<RecordingEntry[]> {
     }
   )
   return handleResponse<RecordingEntry[]>(response)
+}
+
+export async function triggerAnalysis(
+  sessionId: string,
+  config: { content_type?: string; custom_prompt?: string; prompt_template?: string }
+): Promise<{ status: string }> {
+  const response = await fetch(`${SIDECAR_URL}/session/${sessionId}/analyze`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(config),
+  }).catch((err: unknown) => {
+    throw new Error(`Failed to connect to sidecar: ${err instanceof Error ? err.message : String(err)}`)
+  })
+  return handleResponse<{ status: string }>(response)
+}
+
+export async function triggerRecordingAnalysis(config: {
+  dir_path: string
+  api_base_url: string
+  api_key: string
+  api_model: string
+  content_type?: string
+  custom_prompt?: string
+}): Promise<{ status: string }> {
+  const response = await fetch(`${SIDECAR_URL}/recordings/analyze`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(config),
+  }).catch((err: unknown) => {
+    throw new Error(`Failed: ${err instanceof Error ? err.message : String(err)}`)
+  })
+  return handleResponse<{ status: string }>(response)
 }
 
 export async function fetchAudioDevices(): Promise<Array<{ index: number; name: string }>> {

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
-import { fetchRecordings } from '../../lib/api'
+import { fetchRecordings, triggerRecordingAnalysis } from '../../lib/api'
 import { useSessionStore } from '../../stores/sessionStore'
 import type { RecordingEntry } from '../../stores/sessionStore'
 
@@ -54,7 +54,49 @@ function ExtractionProgress({ statuses }: { statuses: RecordingEntry['extraction
   )
 }
 
+function AnalysisStatus({ status, reportPath, onAnalyze }: {
+  status: string | null
+  reportPath: string | null
+  sessionId?: string
+  onAnalyze?: () => void
+}) {
+  if (!status && !onAnalyze) return null
+
+  const labels: Record<string, { text: string; className: string }> = {
+    running: { text: '分析中...', className: 'text-yellow-400 animate-pulse' },
+    done: { text: '分析完成', className: 'text-green-400' },
+    error: { text: '分析失败', className: 'text-red-400' },
+  }
+  const info = status ? labels[status] : null
+
+  return (
+    <div className="flex items-center gap-1.5 mt-0.5">
+      {info && <span className={`text-xs ${info.className}`}>{info.text}</span>}
+      {(!status || status === 'error') && onAnalyze && (
+        <button
+          onClick={onAnalyze}
+          className="px-2 py-0.5 text-xs bg-purple-600/80 hover:bg-purple-500 text-white rounded transition-colors"
+        >
+          {status === 'error' ? '重新分析' : '分析'}
+        </button>
+      )}
+      {status === 'done' && reportPath && (
+        <button
+          onClick={async () => {
+            try { await openUrl('file://' + encodeURI(reportPath)) } catch {}
+          }}
+          className="px-2 py-0.5 text-xs bg-green-600/80 hover:bg-green-500 text-white rounded transition-colors"
+        >
+          报告
+        </button>
+      )}
+    </div>
+  )
+}
+
 function RecordingRow({ entry }: { entry: RecordingEntry }) {
+  const { apiBaseUrl, apiKey, apiModel } = useSessionStore()
+
   const handleOpenDir = async () => {
     try {
       // revealItemInDir highlights the item in Finder
@@ -75,6 +117,20 @@ function RecordingRow({ entry }: { entry: RecordingEntry }) {
     }
   }
 
+  const handleAnalyze = async () => {
+    try {
+      await triggerRecordingAnalysis({
+        dir_path: entry.dir_path,
+        api_base_url: apiBaseUrl,
+        api_key: apiKey,
+        api_model: apiModel,
+        content_type: 'auto',
+      })
+    } catch (e) {
+      console.error('Failed to trigger analysis:', e)
+    }
+  }
+
   return (
     <div className="flex items-center justify-between py-2.5 px-3 rounded-lg hover:bg-gray-800/50 transition-colors">
       <div className="flex flex-col gap-0.5 min-w-0">
@@ -89,6 +145,11 @@ function RecordingRow({ entry }: { entry: RecordingEntry }) {
           )}
         </div>
         <ExtractionProgress statuses={entry.extraction_status} />
+        <AnalysisStatus
+          status={entry.analysis_status}
+          reportPath={entry.report_path}
+          onAnalyze={handleAnalyze}
+        />
       </div>
 
       <div className="flex gap-1.5 shrink-0 ml-3">
@@ -123,12 +184,13 @@ export default function RecordingHistory() {
     staleTime: 3000,
     retry: 3,
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
-    // Auto-refresh every 3s when any pipeline is still running
+    // Auto-refresh every 3s when any pipeline or analysis is still running
     refetchInterval: (query) => {
       const data = query.state.data
       if (!data) return false
       const hasRunning = data.some((r: RecordingEntry) =>
-        r.extraction_status?.some((s) => s.status === 'running')
+        r.extraction_status?.some((s) => s.status === 'running') ||
+        r.analysis_status === 'running'
       )
       return hasRunning ? 3000 : false
     },

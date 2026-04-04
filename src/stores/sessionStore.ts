@@ -33,6 +33,8 @@ export interface RecordingEntry {
   audio_size_bytes: number
   created_at: string
   extraction_status: ExtractionStatus[]
+  analysis_status: string | null
+  report_path: string | null
 }
 
 interface SessionStore {
@@ -50,6 +52,10 @@ interface SessionStore {
   whisperModel: string
   danmakuRegion: RegionCoords | null
   audioDeviceIndex: number
+  contentType: string
+  customPrompt: string
+  autoAnalyze: boolean
+  promptTemplates: Record<string, string>
   setRegion: (region: RegionCoords) => void
   setSessionId: (id: string | null) => void
   setFps: (fps: number) => void
@@ -64,6 +70,10 @@ interface SessionStore {
   setWhisperModel: (v: string) => void
   setDanmakuRegion: (r: RegionCoords | null) => void
   setAudioDeviceIndex: (v: number) => void
+  setContentType: (v: string) => void
+  setCustomPrompt: (v: string) => void
+  setAutoAnalyze: (v: boolean) => void
+  setPromptTemplates: (v: Record<string, string>) => void
 }
 
 export const useSessionStore = create<SessionStore>()(
@@ -83,6 +93,10 @@ export const useSessionStore = create<SessionStore>()(
       whisperModel: 'base',
       danmakuRegion: null,
       audioDeviceIndex: 0,
+      contentType: 'auto',
+      customPrompt: '',
+      autoAnalyze: true,
+      promptTemplates: {},
       setRegion: (region) => set((state) => ({ ...state, region })),
       setSessionId: (sessionId) => set((state) => ({ ...state, sessionId })),
       setFps: (fps) => set((state) => ({ ...state, fps })),
@@ -97,6 +111,10 @@ export const useSessionStore = create<SessionStore>()(
       setWhisperModel: (whisperModel) => set((state) => ({ ...state, whisperModel })),
       setDanmakuRegion: (danmakuRegion) => set((state) => ({ ...state, danmakuRegion })),
       setAudioDeviceIndex: (audioDeviceIndex) => set((state) => ({ ...state, audioDeviceIndex })),
+      setContentType: (contentType) => set((state) => ({ ...state, contentType })),
+      setCustomPrompt: (customPrompt) => set((state) => ({ ...state, customPrompt })),
+      setAutoAnalyze: (autoAnalyze) => set((state) => ({ ...state, autoAnalyze })),
+      setPromptTemplates: (promptTemplates) => set((state) => ({ ...state, promptTemplates })),
     }),
     {
       name: 'session-settings',
@@ -112,6 +130,10 @@ export const useSessionStore = create<SessionStore>()(
         asrMode: state.asrMode,
         whisperModel: state.whisperModel,
         audioDeviceIndex: state.audioDeviceIndex,
+        contentType: state.contentType,
+        customPrompt: state.customPrompt,
+        autoAnalyze: state.autoAnalyze,
+        promptTemplates: state.promptTemplates,
       }),
     }
   )
