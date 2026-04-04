@@ -143,3 +143,42 @@ export async function fetchAudioDevices(): Promise<Array<{ index: number; name: 
   })
   return handleResponse<Array<{ index: number; name: string }>>(response)
 }
+
+export interface RecordingDetail {
+  dir_name: string
+  dir_path: string
+  video_path: string | null
+  transcripts: Array<{
+    id: number; start_time: number; end_time: number; text: string; confidence: number; source: string
+  }>
+  keyframes: Array<{
+    id: number; timestamp: number; image_path: string; ocr_text: string | null; scene_score: number; source: string
+  }>
+  danmaku: Array<{
+    id: number; timestamp: number; text: string; source: string
+  }>
+  analysis_meta: {
+    content_type: string; full_summary: string | null; status: string
+  } | null
+  analysis_segments: Array<{
+    id: number; start_time: number; end_time: number; summary: string; key_info: string; events: string; content_type: string; status: string
+  }>
+}
+
+export function getKeyframeUrl(dirName: string, imagePath: string): string {
+  const filename = imagePath.split('/').pop() || ''
+  return `${SIDECAR_URL}/recordings/${dirName}/keyframes/${filename}`
+}
+
+export function getVideoUrl(dirName: string): string {
+  return `${SIDECAR_URL}/recordings/${dirName}/video`
+}
+
+export async function fetchRecordingDetail(dirName: string): Promise<RecordingDetail> {
+  const response = await fetch(`${SIDECAR_URL}/recordings/${dirName}/detail`).catch(
+    (err: unknown) => {
+      throw new Error(`Failed to connect to sidecar: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  )
+  return handleResponse<RecordingDetail>(response)
+}

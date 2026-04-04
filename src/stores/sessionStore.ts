@@ -74,6 +74,8 @@ interface SessionStore {
   setCustomPrompt: (v: string) => void
   setAutoAnalyze: (v: boolean) => void
   setPromptTemplates: (v: Record<string, string>) => void
+  currentView: 'main' | { type: 'session-detail'; dirName: string }
+  navigateTo: (view: 'main' | { type: 'session-detail'; dirName: string }) => void
 }
 
 export const useSessionStore = create<SessionStore>()(
@@ -115,6 +117,8 @@ export const useSessionStore = create<SessionStore>()(
       setCustomPrompt: (customPrompt) => set((state) => ({ ...state, customPrompt })),
       setAutoAnalyze: (autoAnalyze) => set((state) => ({ ...state, autoAnalyze })),
       setPromptTemplates: (promptTemplates) => set((state) => ({ ...state, promptTemplates })),
+      currentView: 'main' as const,
+      navigateTo: (currentView) => set((state) => ({ ...state, currentView })),
     }),
     {
       name: 'session-settings',
