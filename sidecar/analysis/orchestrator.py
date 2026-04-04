@@ -23,9 +23,14 @@ class PipelineOrchestrator:
         self._danmaku_extractor: Optional[DanmakuExtractor] = None
         self._audio_transcriber: Optional[AudioTranscriber] = None
         self._audio_thread: Optional[threading.Thread] = None
+        self._analysis_thread: Optional[threading.Thread] = None
         self._enabled = False
+        self._running = False
         self._frame_interval = 2.0
         self._last_frame_time = 0.0
+        self._pending_frame: Optional[tuple[np.ndarray, float]] = None
+        self._frame_lock = threading.Lock()
+        self._frame_event = threading.Event()
 
     @property
     def db(self) -> Optional[ExtractionDB]:
@@ -70,35 +75,74 @@ class PipelineOrchestrator:
             segment_duration=30.0, session_start=session_start,
         )
 
+        # Start background analysis thread — processes frames without blocking capture
+        self._running = True
+        self._analysis_thread = threading.Thread(
+            target=self._analysis_loop, daemon=True, name="AnalysisLoop",
+        )
+        self._analysis_thread.start()
+
         logger.info("Extraction pipelines started (cloud={}, danmaku={})",
                      self._cloud.available, danmaku_region is not None)
 
     def on_frame(self, frame: np.ndarray, timestamp: float) -> None:
+        """
+        Called from the capture thread. Must be non-blocking.
+        Copies the frame and signals the analysis thread to process it.
+        """
         if not self._enabled:
             return
         if timestamp - self._last_frame_time < self._frame_interval:
             return
         self._last_frame_time = timestamp
 
-        if self._frame_extractor is not None:
-            try:
-                self._frame_extractor.process_frame(frame, timestamp)
-            except Exception as exc:
-                logger.error("Frame extractor error: {}", exc)
-                if self._db:
-                    self._db.set_status("video", "error", error_msg=str(exc))
+        # Store a copy of the frame for the analysis thread (non-blocking)
+        with self._frame_lock:
+            self._pending_frame = (frame.copy(), timestamp)
+        self._frame_event.set()
 
-        if self._danmaku_extractor is not None:
-            try:
-                self._danmaku_extractor.process_frame(frame, timestamp)
-            except Exception as exc:
-                logger.error("Danmaku extractor error: {}", exc)
-                if self._db:
-                    self._db.set_status("danmaku", "error", error_msg=str(exc))
+    def _analysis_loop(self) -> None:
+        """Background thread that processes frames from the capture loop."""
+        while self._running:
+            # Wait for a new frame (with timeout to check _running flag)
+            if not self._frame_event.wait(timeout=1.0):
+                continue
+            self._frame_event.clear()
+
+            # Get the pending frame
+            with self._frame_lock:
+                pending = self._pending_frame
+                self._pending_frame = None
+            if pending is None:
+                continue
+
+            frame, timestamp = pending
+
+            if self._frame_extractor is not None:
+                try:
+                    self._frame_extractor.process_frame(frame, timestamp)
+                except Exception as exc:
+                    logger.error("Frame extractor error: {}", exc)
+                    if self._db:
+                        self._db.set_status("video", "error", error_msg=str(exc))
+
+            if self._danmaku_extractor is not None:
+                try:
+                    self._danmaku_extractor.process_frame(frame, timestamp)
+                except Exception as exc:
+                    logger.error("Danmaku extractor error: {}", exc)
+                    if self._db:
+                        self._db.set_status("danmaku", "error", error_msg=str(exc))
 
     def stop(self) -> None:
         if not self._enabled:
             return
+
+        # Stop the analysis loop thread
+        self._running = False
+        self._frame_event.set()  # Wake it up so it can exit
+        if self._analysis_thread is not None:
+            self._analysis_thread.join(timeout=10.0)
 
         if self._db:
             video_status = self._db.get_status("video")
