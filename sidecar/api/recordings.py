@@ -4,6 +4,7 @@ import os
 import threading
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 
 from models.session import RecordingEntry
 from storage.file_store import list_recordings
@@ -58,3 +59,73 @@ async def analyze_recording(request: dict) -> dict:
 
     threading.Thread(target=run, daemon=True, name="ManualAnalysis").start()
     return {"status": "started"}
+
+
+@router.get("/recordings/{dir_name}/detail")
+async def get_recording_detail(dir_name: str) -> dict:
+    """Return all extraction and analysis data for a recording."""
+    from storage.file_store import get_default_base_dir
+    from analysis.storage import ExtractionDB
+    from pathlib import Path
+
+    base_dir = Path(get_default_base_dir())
+    session_dir = base_dir / dir_name
+    if not session_dir.exists():
+        raise HTTPException(status_code=404, detail=f"Recording '{dir_name}' not found")
+
+    video_path = session_dir / "screen.mp4"
+    db_path = session_dir / "session.db"
+
+    result = {
+        "dir_name": dir_name,
+        "dir_path": str(session_dir),
+        "video_path": str(video_path) if video_path.exists() else None,
+        "transcripts": [],
+        "keyframes": [],
+        "danmaku": [],
+        "analysis_meta": None,
+        "analysis_segments": [],
+    }
+
+    if db_path.exists():
+        db = ExtractionDB(str(db_path))
+        try:
+            result["transcripts"] = db.query_transcripts(0.0, 999999.0)
+            result["keyframes"] = db.query_keyframes(0.0, 999999.0)
+            result["danmaku"] = db.query_danmaku(0.0, 999999.0)
+            result["analysis_meta"] = db.get_analysis_meta()
+            result["analysis_segments"] = db.query_analysis_segments(0.0, 999999.0)
+        finally:
+            db.close()
+
+    return result
+
+
+@router.get("/recordings/{dir_name}/keyframes/{filename}")
+async def get_keyframe_image(dir_name: str, filename: str) -> FileResponse:
+    """Serve a keyframe image file."""
+    from storage.file_store import get_default_base_dir
+    from pathlib import Path
+
+    base_dir = Path(get_default_base_dir())
+    image_path = base_dir / dir_name / "keyframes" / filename
+
+    if not image_path.exists() or not image_path.is_file():
+        raise HTTPException(status_code=404, detail="Keyframe not found")
+
+    return FileResponse(str(image_path), media_type="image/png")
+
+
+@router.get("/recordings/{dir_name}/video")
+async def get_video_file(dir_name: str) -> FileResponse:
+    """Serve the session video file."""
+    from storage.file_store import get_default_base_dir
+    from pathlib import Path
+
+    base_dir = Path(get_default_base_dir())
+    video_path = base_dir / dir_name / "screen.mp4"
+
+    if not video_path.exists():
+        raise HTTPException(status_code=404, detail="Video not found")
+
+    return FileResponse(str(video_path), media_type="video/mp4")
