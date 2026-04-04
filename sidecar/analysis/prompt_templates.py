@@ -1,5 +1,7 @@
 """Built-in prompt templates for content analysis."""
 
+from typing import Optional
+
 ECOMMERCE_TEMPLATE = """你是一个电商直播内容分析专家。请分析以下直播片段，重点提取：
 - 商品名称和描述
 - 价格信息（原价、促销价、优惠幅度）
@@ -61,7 +63,7 @@ DEFAULT_TEMPLATES = {
 }
 
 
-def get_template(content_type: str, custom_templates: dict[str, str] | None = None) -> str:
+def get_template(content_type: str, custom_templates: Optional[dict] = None) -> str:
     """Get the prompt template for the given content type."""
     if custom_templates and content_type in custom_templates:
         return custom_templates[content_type]
