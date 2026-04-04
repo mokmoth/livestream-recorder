@@ -46,6 +46,8 @@ interface SessionStore {
   apiKey: string
   asrAppKey: string
   asrAccessKey: string
+  asrMode: string  // 'cloud' | 'local' | 'auto'
+  whisperModel: string
   danmakuRegion: RegionCoords | null
   setRegion: (region: RegionCoords) => void
   setSessionId: (id: string | null) => void
@@ -57,6 +59,8 @@ interface SessionStore {
   setApiKey: (v: string) => void
   setAsrAppKey: (v: string) => void
   setAsrAccessKey: (v: string) => void
+  setAsrMode: (v: string) => void
+  setWhisperModel: (v: string) => void
   setDanmakuRegion: (r: RegionCoords | null) => void
 }
 
@@ -73,6 +77,8 @@ export const useSessionStore = create<SessionStore>()(
       apiKey: '',
       asrAppKey: '',
       asrAccessKey: '',
+      asrMode: 'auto',
+      whisperModel: 'base',
       danmakuRegion: null,
       setRegion: (region) => set((state) => ({ ...state, region })),
       setSessionId: (sessionId) => set((state) => ({ ...state, sessionId })),
@@ -84,6 +90,8 @@ export const useSessionStore = create<SessionStore>()(
       setApiKey: (apiKey) => set((state) => ({ ...state, apiKey })),
       setAsrAppKey: (asrAppKey) => set((state) => ({ ...state, asrAppKey })),
       setAsrAccessKey: (asrAccessKey) => set((state) => ({ ...state, asrAccessKey })),
+      setAsrMode: (asrMode) => set((state) => ({ ...state, asrMode })),
+      setWhisperModel: (whisperModel) => set((state) => ({ ...state, whisperModel })),
       setDanmakuRegion: (danmakuRegion) => set((state) => ({ ...state, danmakuRegion })),
     }),
     {
@@ -97,6 +105,8 @@ export const useSessionStore = create<SessionStore>()(
         apiKey: state.apiKey,
         asrAppKey: state.asrAppKey,
         asrAccessKey: state.asrAccessKey,
+        asrMode: state.asrMode,
+        whisperModel: state.whisperModel,
       }),
     }
   )

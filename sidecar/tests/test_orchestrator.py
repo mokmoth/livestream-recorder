@@ -8,6 +8,7 @@ import struct
 
 import numpy as np
 import pytest
+from unittest.mock import patch
 
 from analysis.orchestrator import PipelineOrchestrator
 from analysis.storage import ExtractionDB
@@ -39,11 +40,14 @@ def test_orchestrator_start_creates_db(env):
 def test_orchestrator_stop_sets_done_status(env):
     config = {"enable_analysis": True, "api_base_url": "", "api_key": "", "api_model": "", "danmaku_region": None}
     orch = PipelineOrchestrator()
-    orch.start(env["session_dir"], env["audio_path"], config, session_start=time.monotonic())
-    frame = np.random.randint(0, 255, (100, 100, 4), dtype=np.uint8)
-    orch.on_frame(frame, 0.5)
-    orch.stop()
-    time.sleep(0.5)  # Allow background audio thread to finish with test data
+    # Patch local whisper so it returns quickly without loading a model
+    with patch("analysis.audio_transcriber.AudioTranscriber._try_local_whisper", return_value=False), \
+         patch("analysis.audio_transcriber.AudioTranscriber._segment_local", return_value=None):
+        orch.start(env["session_dir"], env["audio_path"], config, session_start=time.monotonic())
+        frame = np.random.randint(0, 255, (100, 100, 4), dtype=np.uint8)
+        orch.on_frame(frame, 0.5)
+        orch.stop()
+        time.sleep(0.5)  # Allow background audio thread to finish with test data
     db = orch.db
     assert db is not None
     statuses = db.get_all_statuses()

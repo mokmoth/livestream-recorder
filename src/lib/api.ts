@@ -16,6 +16,8 @@ interface StartSessionConfig {
   api_key?: string
   asr_app_key?: string
   asr_access_key?: string
+  asr_mode?: string
+  whisper_model?: string
 }
 
 async function handleResponse<T>(response: Response): Promise<T> {
@@ -45,6 +47,8 @@ export async function startSession(
     ...(config.api_key ? { api_key: config.api_key } : {}),
     ...(config.asr_app_key ? { asr_app_key: config.asr_app_key } : {}),
     ...(config.asr_access_key ? { asr_access_key: config.asr_access_key } : {}),
+    asr_mode: config.asr_mode ?? 'auto',
+    whisper_model: config.whisper_model ?? 'base',
   }
 
   const response = await fetch(`${SIDECAR_URL}/session/start`, {

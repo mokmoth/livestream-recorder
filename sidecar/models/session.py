@@ -32,6 +32,8 @@ class SessionConfig(BaseModel):
     asr_app_key: str = ""
     asr_access_key: str = ""
     asr_resource_id: str = "volc.bigasr.sauc.duration"
+    asr_mode: str = "auto"  # "cloud", "local", "auto"
+    whisper_model: str = "base"  # "tiny", "base", "small", "medium", "large-v3"
 
 
 class SessionStatus(BaseModel):

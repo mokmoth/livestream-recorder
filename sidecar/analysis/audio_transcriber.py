@@ -1,7 +1,6 @@
 """Audio transcription pipeline: segments audio and runs ASR."""
 
 import io
-import tempfile
 import wave
 from typing import Optional
 
@@ -11,30 +10,14 @@ from analysis.cloud_api import CloudAPIClient
 from analysis.storage import ExtractionDB
 
 
-def _has_local_whisper() -> bool:
-    try:
-        import faster_whisper  # noqa: F401
-        return True
-    except ImportError:
-        return False
-
-
-def _transcribe_local(audio_bytes: bytes) -> dict:
-    from faster_whisper import WhisperModel
-    import os
-    model = WhisperModel("base", device="cpu", compute_type="int8")
-    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-        f.write(audio_bytes)
-        tmp_path = f.name
-    try:
-        segments, info = model.transcribe(tmp_path, language="zh")
-        text = " ".join(seg.text for seg in segments)
-        return {"text": text.strip(), "confidence": 0.8}
-    finally:
-        os.unlink(tmp_path)
-
-
 class AudioTranscriber:
+    """
+    Transcribes audio files with three modes:
+    - "cloud": Volcano Engine ASR only
+    - "local": Local faster-whisper only
+    - "auto": Try cloud first, fall back to local, then pending
+    """
+
     def __init__(self, audio_path: str, db: ExtractionDB, cloud_client: CloudAPIClient,
                  segment_duration: float = 30.0, session_start: float = 0.0,
                  asr_config: Optional[dict] = None) -> None:
@@ -43,16 +26,17 @@ class AudioTranscriber:
         self._cloud = cloud_client
         self._segment_duration = segment_duration
         self._session_start = session_start
-        self._asr_config = asr_config
+        self._asr_config = asr_config or {}
+        self._asr_mode = self._asr_config.get("mode", "auto")
+        self._whisper_model = self._asr_config.get("whisper_model", "base")
 
     def process_file(self) -> None:
         self._db.set_status("audio", "running")
         try:
-            # If ASR config is available, try sending the whole file first
-            if self._asr_config and self._asr_config.get("app_key") and self._asr_config.get("access_key"):
-                if self._try_whole_file_asr():
-                    self._db.set_status("audio", "done", progress=1.0)
-                    return
+            # Try whole-file transcription first (better quality)
+            if self._try_whole_file():
+                self._db.set_status("audio", "done", progress=1.0)
+                return
 
             # Fallback: segment-by-segment processing
             segments = self._read_segments()
@@ -66,25 +50,66 @@ class AudioTranscriber:
             logger.error("Audio transcriber failed: {}", exc)
             self._db.set_status("audio", "error", error_msg=str(exc))
 
-    def _try_whole_file_asr(self) -> bool:
-        """Try to transcribe the entire audio file via ASR client. Returns True on success."""
+    def _try_whole_file(self) -> bool:
+        """Try whole-file transcription. Returns True on success."""
+        mode = self._asr_mode
+
+        # Cloud ASR (Volcano Engine WebSocket)
+        if mode in ("cloud", "auto"):
+            if self._try_cloud_asr():
+                return True
+            if mode == "cloud":
+                return False  # Don't fall back if explicitly cloud-only
+
+        # Local Whisper
+        if mode in ("local", "auto"):
+            if self._try_local_whisper():
+                return True
+
+        return False
+
+    def _try_cloud_asr(self) -> bool:
+        """Try Volcano Engine ASR on the whole file."""
+        app_key = self._asr_config.get("app_key", "")
+        access_key = self._asr_config.get("access_key", "")
+        if not app_key or not access_key:
+            return False
         try:
             from analysis.asr_client import transcribe_wav
-
             results = transcribe_wav(
                 wav_path=self._audio_path,
-                app_key=self._asr_config["app_key"],
-                access_key=self._asr_config["access_key"],
+                app_key=app_key,
+                access_key=access_key,
                 resource_id=self._asr_config.get("resource_id", "volc.bigasr.sauc.duration"),
             )
             if results:
                 for r in results:
                     self._db.insert_transcript(
-                        r["start_time"], r["end_time"], r["text"], 0.95, "asr",
+                        r["start_time"], r["end_time"], r["text"], 0.95, "cloud",
                     )
+                logger.info("Cloud ASR: {} segments transcribed", len(results))
                 return True
         except Exception as exc:
-            logger.warning("Whole-file ASR failed, falling back to segments: {}", exc)
+            logger.warning("Cloud ASR failed: {}", exc)
+        return False
+
+    def _try_local_whisper(self) -> bool:
+        """Try local faster-whisper on the whole file."""
+        try:
+            from analysis.local_whisper import is_available, transcribe_file
+            if not is_available():
+                logger.warning("Local whisper not available (faster-whisper not installed)")
+                return False
+            results = transcribe_file(self._audio_path, model_size=self._whisper_model)
+            if results:
+                for r in results:
+                    self._db.insert_transcript(
+                        r["start_time"], r["end_time"], r["text"], 0.85, "local",
+                    )
+                logger.info("Local whisper: {} segments transcribed", len(results))
+                return True
+        except Exception as exc:
+            logger.warning("Local whisper failed: {}", exc)
         return False
 
     def _read_segments(self) -> list[tuple[float, float, bytes]]:
@@ -112,44 +137,57 @@ class AudioTranscriber:
         return segments
 
     def _transcribe_segment(self, audio_bytes: bytes) -> tuple[str, float, str]:
-        # Try ASR client first if configured
-        if self._asr_config and self._asr_config.get("app_key") and self._asr_config.get("access_key"):
-            try:
-                from analysis.asr_client import transcribe_wav
-                import os
+        """Transcribe a single segment with mode-based fallback."""
+        mode = self._asr_mode
 
-                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-                    f.write(audio_bytes)
-                    tmp_path = f.name
-                try:
-                    results = transcribe_wav(
-                        wav_path=tmp_path,
-                        app_key=self._asr_config["app_key"],
-                        access_key=self._asr_config["access_key"],
-                        resource_id=self._asr_config.get("resource_id", "volc.bigasr.sauc.duration"),
-                    )
-                    if results:
-                        text = " ".join(r["text"] for r in results)
-                        return text, 0.95, "asr"
-                finally:
-                    os.unlink(tmp_path)
-            except Exception as exc:
-                logger.warning("ASR segment transcription failed: {}", exc)
+        if mode in ("cloud", "auto"):
+            result = self._segment_cloud(audio_bytes)
+            if result:
+                return result
+            if mode == "cloud":
+                return "", 0.0, "pending"
 
-        # Fallback: cloud client (chat API)
-        if self._cloud.available:
-            try:
-                result = self._cloud.transcribe_audio(audio_bytes)
-                return result["text"], result.get("confidence", 0.9), "cloud"
-            except Exception as exc:
-                logger.warning("Cloud ASR failed, trying local: {}", exc)
-
-        # Fallback: local whisper
-        if _has_local_whisper():
-            try:
-                result = _transcribe_local(audio_bytes)
-                return result["text"], result.get("confidence", 0.8), "local"
-            except Exception as exc:
-                logger.warning("Local whisper failed: {}", exc)
+        if mode in ("local", "auto"):
+            result = self._segment_local(audio_bytes)
+            if result:
+                return result
 
         return "", 0.0, "pending"
+
+    def _segment_cloud(self, audio_bytes: bytes) -> Optional[tuple[str, float, str]]:
+        app_key = self._asr_config.get("app_key", "")
+        access_key = self._asr_config.get("access_key", "")
+        if not app_key or not access_key:
+            return None
+        try:
+            import os
+            import tempfile
+            from analysis.asr_client import transcribe_wav
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+                f.write(audio_bytes)
+                tmp_path = f.name
+            try:
+                results = transcribe_wav(
+                    wav_path=tmp_path, app_key=app_key, access_key=access_key,
+                    resource_id=self._asr_config.get("resource_id", "volc.bigasr.sauc.duration"),
+                )
+                if results:
+                    text = " ".join(r["text"] for r in results)
+                    return text, 0.95, "cloud"
+            finally:
+                os.unlink(tmp_path)
+        except Exception as exc:
+            logger.warning("Cloud ASR segment failed: {}", exc)
+        return None
+
+    def _segment_local(self, audio_bytes: bytes) -> Optional[tuple[str, float, str]]:
+        try:
+            from analysis.local_whisper import is_available, transcribe_bytes
+            if not is_available():
+                return None
+            result = transcribe_bytes(audio_bytes, model_size=self._whisper_model)
+            if result["text"]:
+                return result["text"], result["confidence"], "local"
+        except Exception as exc:
+            logger.warning("Local whisper segment failed: {}", exc)
+        return None

@@ -70,19 +70,13 @@ class PipelineOrchestrator:
         if danmaku_region:
             self._db.set_status("danmaku", "running")
 
-        asr_config = None
-        logger.info("ASR config check: app_key={}, access_key={}",
-                     bool(config.get("asr_app_key")), bool(config.get("asr_access_key")))
-        if config.get("asr_app_key") and config.get("asr_access_key"):
-            asr_config = {
-                "app_key": config["asr_app_key"],
-                "access_key": config["asr_access_key"],
-                "resource_id": config.get("asr_resource_id", "volc.bigasr.sauc.duration"),
-            }
-            logger.info("ASR config enabled: app_key={}..., resource_id={}",
-                         config["asr_app_key"][:4], asr_config["resource_id"])
-        else:
-            logger.warning("ASR config missing — transcription will be pending")
+        asr_config = {
+            "mode": config.get("asr_mode", "auto"),
+            "whisper_model": config.get("whisper_model", "base"),
+            "app_key": config.get("asr_app_key", ""),
+            "access_key": config.get("asr_access_key", ""),
+            "resource_id": config.get("asr_resource_id", "volc.bigasr.sauc.duration"),
+        }
 
         self._audio_transcriber = AudioTranscriber(
             audio_path=audio_path, db=self._db, cloud_client=self._cloud,

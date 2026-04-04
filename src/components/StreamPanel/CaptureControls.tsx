@@ -12,8 +12,8 @@ interface CaptureControlsProps {
 }
 
 export default function CaptureControls({ isRecording }: CaptureControlsProps) {
-  const { region, sessionId, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, danmakuRegion,
-          setRegion, setSessionId, setFps, setAlias, setEnableAnalysis, setApiBaseUrl, setApiModel, setApiKey, setAsrAppKey, setAsrAccessKey } =
+  const { region, sessionId, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, asrMode, whisperModel, danmakuRegion,
+          setRegion, setSessionId, setFps, setAlias, setEnableAnalysis, setApiBaseUrl, setApiModel, setApiKey, setAsrAppKey, setAsrAccessKey, setAsrMode, setWhisperModel } =
     useSessionStore()
   const [isStarting, setIsStarting] = useState(false)
   const [isStopping, setIsStopping] = useState(false)
@@ -122,6 +122,8 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
         } : undefined,
         asr_app_key: asrAppKey || undefined,
         asr_access_key: asrAccessKey || undefined,
+        asr_mode: asrMode,
+        whisper_model: whisperModel,
       })
       setSessionId(response.session_id)
       spawnBorderWindow(region)
@@ -130,7 +132,7 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     } finally {
       setIsStarting(false)
     }
-  }, [region, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, danmakuRegion, setSessionId, spawnBorderWindow])
+  }, [region, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, asrMode, whisperModel, danmakuRegion, setSessionId, spawnBorderWindow])
 
   const handleStop = useCallback(async () => {
     if (!sessionId) return
@@ -223,20 +225,48 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
               />
               <div className="border-t border-gray-700 pt-2 mt-2">
                 <p className="text-xs text-gray-500 mb-1">语音识别 (ASR) 配置</p>
-                <input
-                  type="text"
-                  placeholder="ASR App Key (火山引擎 App ID)"
-                  value={asrAppKey}
-                  onChange={(e) => setAsrAppKey(e.target.value)}
-                  className="px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500 w-full"
-                />
-                <input
-                  type="password"
-                  placeholder="ASR Access Key (火山引擎 Access Token)"
-                  value={asrAccessKey}
-                  onChange={(e) => setAsrAccessKey(e.target.value)}
-                  className="mt-1 px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500 w-full"
-                />
+                <select
+                  value={asrMode}
+                  onChange={(e) => setAsrMode(e.target.value)}
+                  className="px-2 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 w-full"
+                >
+                  <option value="auto">自动 (云端优先，本地兜底)</option>
+                  <option value="cloud">仅云端 (豆包 ASR)</option>
+                  <option value="local">仅本地 (Whisper)</option>
+                </select>
+
+                {asrMode !== 'local' && (
+                  <>
+                    <input
+                      type="text"
+                      placeholder="ASR App Key (火山引擎 App ID)"
+                      value={asrAppKey}
+                      onChange={(e) => setAsrAppKey(e.target.value)}
+                      className="mt-1 px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500 w-full"
+                    />
+                    <input
+                      type="password"
+                      placeholder="ASR Access Key (火山引擎 Access Token)"
+                      value={asrAccessKey}
+                      onChange={(e) => setAsrAccessKey(e.target.value)}
+                      className="mt-1 px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500 w-full"
+                    />
+                  </>
+                )}
+
+                {asrMode !== 'cloud' && (
+                  <select
+                    value={whisperModel}
+                    onChange={(e) => setWhisperModel(e.target.value)}
+                    className="mt-1 px-2 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 w-full"
+                  >
+                    <option value="tiny">Whisper tiny (最快，准确度低)</option>
+                    <option value="base">Whisper base (推荐)</option>
+                    <option value="small">Whisper small (较慢，准确度高)</option>
+                    <option value="medium">Whisper medium (慢，准确度更高)</option>
+                    <option value="large-v3">Whisper large-v3 (最慢，最准确)</option>
+                  </select>
+                )}
               </div>
             </>
           )}

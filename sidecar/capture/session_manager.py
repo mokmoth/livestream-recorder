@@ -110,6 +110,8 @@ class SessionManager:
                 "asr_app_key": config.asr_app_key,
                 "asr_access_key": config.asr_access_key,
                 "asr_resource_id": config.asr_resource_id,
+                "asr_mode": config.asr_mode,
+                "whisper_model": config.whisper_model,
             },
             session_start=session_start,
         )
