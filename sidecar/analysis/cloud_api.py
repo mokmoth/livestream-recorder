@@ -58,11 +58,8 @@ class CloudAPIClient:
             return False
 
     def transcribe_audio(self, audio_bytes: bytes) -> dict[str, Any]:
-        """
-        ASR is not supported by OpenAI-compatible chat APIs.
-        Always raises RuntimeError to trigger local fallback.
-        """
-        raise RuntimeError("Cloud ASR not supported — use local Whisper")
+        """ASR not supported via chat API — use asr_client directly."""
+        raise RuntimeError("Use asr_client.transcribe_wav() for ASR")
 
     def ocr_image(
         self,

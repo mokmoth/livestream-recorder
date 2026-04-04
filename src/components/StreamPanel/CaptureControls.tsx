@@ -12,8 +12,8 @@ interface CaptureControlsProps {
 }
 
 export default function CaptureControls({ isRecording }: CaptureControlsProps) {
-  const { region, sessionId, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, danmakuRegion,
-          setRegion, setSessionId, setFps, setAlias, setEnableAnalysis, setApiBaseUrl, setApiModel, setApiKey } =
+  const { region, sessionId, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, danmakuRegion,
+          setRegion, setSessionId, setFps, setAlias, setEnableAnalysis, setApiBaseUrl, setApiModel, setApiKey, setAsrAppKey, setAsrAccessKey } =
     useSessionStore()
   const [isStarting, setIsStarting] = useState(false)
   const [isStopping, setIsStopping] = useState(false)
@@ -120,6 +120,8 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
           width: danmakuRegion.width,
           height: danmakuRegion.height,
         } : undefined,
+        asr_app_key: asrAppKey || undefined,
+        asr_access_key: asrAccessKey || undefined,
       })
       setSessionId(response.session_id)
       spawnBorderWindow(region)
@@ -128,7 +130,7 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     } finally {
       setIsStarting(false)
     }
-  }, [region, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, danmakuRegion, setSessionId, spawnBorderWindow])
+  }, [region, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, danmakuRegion, setSessionId, spawnBorderWindow])
 
   const handleStop = useCallback(async () => {
     if (!sessionId) return
@@ -218,6 +220,23 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
                 onChange={(e) => setApiKey(e.target.value)}
                 className="px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500"
               />
+              <div className="border-t border-gray-700 pt-2 mt-2">
+                <p className="text-xs text-gray-500 mb-1">语音识别 (ASR) 配置</p>
+                <input
+                  type="text"
+                  placeholder="ASR App Key (火山引擎 App ID)"
+                  value={asrAppKey}
+                  onChange={(e) => setAsrAppKey(e.target.value)}
+                  className="px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500 w-full"
+                />
+                <input
+                  type="password"
+                  placeholder="ASR Access Key (火山引擎 Access Token)"
+                  value={asrAccessKey}
+                  onChange={(e) => setAsrAccessKey(e.target.value)}
+                  className="mt-1 px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500 w-full"
+                />
+              </div>
             </>
           )}
         </div>

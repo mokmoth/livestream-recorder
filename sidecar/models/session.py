@@ -29,6 +29,9 @@ class SessionConfig(BaseModel):
     api_base_url: str = ""
     api_key: str = ""
     api_model: str = ""
+    asr_app_key: str = ""
+    asr_access_key: str = ""
+    asr_resource_id: str = "volc.bigasr.sauc.duration"
 
 
 class SessionStatus(BaseModel):

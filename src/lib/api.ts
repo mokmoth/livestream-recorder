@@ -14,6 +14,8 @@ interface StartSessionConfig {
   api_base_url?: string
   api_model?: string
   api_key?: string
+  asr_app_key?: string
+  asr_access_key?: string
 }
 
 async function handleResponse<T>(response: Response): Promise<T> {
@@ -41,6 +43,8 @@ export async function startSession(
     ...(config.api_base_url ? { api_base_url: config.api_base_url } : {}),
     ...(config.api_model ? { api_model: config.api_model } : {}),
     ...(config.api_key ? { api_key: config.api_key } : {}),
+    ...(config.asr_app_key ? { asr_app_key: config.asr_app_key } : {}),
+    ...(config.asr_access_key ? { asr_access_key: config.asr_access_key } : {}),
   }
 
   const response = await fetch(`${SIDECAR_URL}/session/start`, {

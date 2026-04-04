@@ -70,9 +70,18 @@ class PipelineOrchestrator:
         if danmaku_region:
             self._db.set_status("danmaku", "running")
 
+        asr_config = None
+        if config.get("asr_app_key") and config.get("asr_access_key"):
+            asr_config = {
+                "app_key": config["asr_app_key"],
+                "access_key": config["asr_access_key"],
+                "resource_id": config.get("asr_resource_id", "volc.bigasr.sauc.duration"),
+            }
+
         self._audio_transcriber = AudioTranscriber(
             audio_path=audio_path, db=self._db, cloud_client=self._cloud,
             segment_duration=30.0, session_start=session_start,
+            asr_config=asr_config,
         )
 
         # Start background analysis thread — processes frames without blocking capture

@@ -107,6 +107,9 @@ class SessionManager:
                 "api_key": config.api_key,
                 "api_model": config.api_model,
                 "danmaku_region": config.danmaku_region,
+                "asr_app_key": config.asr_app_key,
+                "asr_access_key": config.asr_access_key,
+                "asr_resource_id": config.asr_resource_id,
             },
             session_start=session_start,
         )

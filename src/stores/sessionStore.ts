@@ -35,6 +35,8 @@ interface SessionStore {
   apiBaseUrl: string
   apiModel: string
   apiKey: string
+  asrAppKey: string
+  asrAccessKey: string
   danmakuRegion: RegionCoords | null
   setRegion: (region: RegionCoords) => void
   setSessionId: (id: string | null) => void
@@ -44,6 +46,8 @@ interface SessionStore {
   setApiBaseUrl: (v: string) => void
   setApiModel: (v: string) => void
   setApiKey: (v: string) => void
+  setAsrAppKey: (v: string) => void
+  setAsrAccessKey: (v: string) => void
   setDanmakuRegion: (r: RegionCoords | null) => void
 }
 
@@ -56,6 +60,8 @@ export const useSessionStore = create<SessionStore>((set) => ({
   apiBaseUrl: 'https://ark.cn-beijing.volces.com/api/coding/v3',
   apiModel: '',
   apiKey: '',
+  asrAppKey: '',
+  asrAccessKey: '',
   danmakuRegion: null,
   setRegion: (region) => set((state) => ({ ...state, region })),
   setSessionId: (sessionId) => set((state) => ({ ...state, sessionId })),
@@ -65,5 +71,7 @@ export const useSessionStore = create<SessionStore>((set) => ({
   setApiBaseUrl: (apiBaseUrl) => set((state) => ({ ...state, apiBaseUrl })),
   setApiModel: (apiModel) => set((state) => ({ ...state, apiModel })),
   setApiKey: (apiKey) => set((state) => ({ ...state, apiKey })),
+  setAsrAppKey: (asrAppKey) => set((state) => ({ ...state, asrAppKey })),
+  setAsrAccessKey: (asrAccessKey) => set((state) => ({ ...state, asrAccessKey })),
   setDanmakuRegion: (danmakuRegion) => set((state) => ({ ...state, danmakuRegion })),
 }))

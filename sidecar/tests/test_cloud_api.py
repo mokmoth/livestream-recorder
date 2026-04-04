@@ -36,10 +36,10 @@ def test_health_check_failure():
 
 
 def test_transcribe_audio_always_raises():
-    """ASR is not supported — should always raise to trigger local fallback."""
+    """ASR is not supported via chat API — should always raise."""
     client = CloudAPIClient(base_url="https://example.com/v3", api_key="k", model="m")
     client._available = True
-    with pytest.raises(RuntimeError, match="local Whisper"):
+    with pytest.raises(RuntimeError, match="asr_client"):
         client.transcribe_audio(b"fake-audio")
 
 
