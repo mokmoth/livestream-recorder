@@ -103,8 +103,9 @@ class SessionManager:
             audio_path=audio_path,
             config={
                 "enable_analysis": config.enable_analysis,
-                "api_provider": config.api_provider,
+                "api_base_url": config.api_base_url,
                 "api_key": config.api_key,
+                "api_model": config.api_model,
                 "danmaku_region": config.danmaku_region,
             },
             session_start=session_start,

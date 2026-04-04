@@ -32,7 +32,8 @@ interface SessionStore {
   fps: number
   alias: string
   enableAnalysis: boolean
-  apiProvider: string
+  apiBaseUrl: string
+  apiModel: string
   apiKey: string
   danmakuRegion: RegionCoords | null
   setRegion: (region: RegionCoords) => void
@@ -40,7 +41,8 @@ interface SessionStore {
   setFps: (fps: number) => void
   setAlias: (alias: string) => void
   setEnableAnalysis: (v: boolean) => void
-  setApiProvider: (v: string) => void
+  setApiBaseUrl: (v: string) => void
+  setApiModel: (v: string) => void
   setApiKey: (v: string) => void
   setDanmakuRegion: (r: RegionCoords | null) => void
 }
@@ -51,7 +53,8 @@ export const useSessionStore = create<SessionStore>((set) => ({
   fps: 15,
   alias: '',
   enableAnalysis: false,
-  apiProvider: '',
+  apiBaseUrl: 'https://ark.cn-beijing.volces.com/api/coding/v3',
+  apiModel: '',
   apiKey: '',
   danmakuRegion: null,
   setRegion: (region) => set((state) => ({ ...state, region })),
@@ -59,7 +62,8 @@ export const useSessionStore = create<SessionStore>((set) => ({
   setFps: (fps) => set((state) => ({ ...state, fps })),
   setAlias: (alias) => set((state) => ({ ...state, alias })),
   setEnableAnalysis: (enableAnalysis) => set((state) => ({ ...state, enableAnalysis })),
-  setApiProvider: (apiProvider) => set((state) => ({ ...state, apiProvider })),
+  setApiBaseUrl: (apiBaseUrl) => set((state) => ({ ...state, apiBaseUrl })),
+  setApiModel: (apiModel) => set((state) => ({ ...state, apiModel })),
   setApiKey: (apiKey) => set((state) => ({ ...state, apiKey })),
   setDanmakuRegion: (danmakuRegion) => set((state) => ({ ...state, danmakuRegion })),
 }))

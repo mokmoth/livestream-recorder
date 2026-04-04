@@ -40,15 +40,16 @@ class PipelineOrchestrator:
         db_path = os.path.join(session_dir, "session.db")
         self._db = ExtractionDB(db_path)
 
-        provider = config.get("api_provider", "")
+        base_url = config.get("api_base_url", "")
         api_key = config.get("api_key", "")
-        self._cloud = CloudAPIClient(provider=provider, api_key=api_key)
-        if provider and api_key:
+        model = config.get("api_model", "")
+        self._cloud = CloudAPIClient(base_url=base_url, api_key=api_key, model=model)
+        if base_url and api_key:
             self._cloud.probe_availability()
             if self._cloud.available:
-                logger.info("Cloud API ({}) is available", provider)
+                logger.info("Cloud API available (model={})", model)
             else:
-                logger.warning("Cloud API ({}) not available, using local/pending", provider)
+                logger.warning("Cloud API not available, using local/pending")
 
         keyframes_dir = os.path.join(session_dir, "keyframes")
         os.makedirs(keyframes_dir, exist_ok=True)

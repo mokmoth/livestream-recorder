@@ -12,8 +12,8 @@ interface CaptureControlsProps {
 }
 
 export default function CaptureControls({ isRecording }: CaptureControlsProps) {
-  const { region, sessionId, fps, alias, enableAnalysis, apiProvider, apiKey, danmakuRegion,
-          setRegion, setSessionId, setFps, setAlias, setEnableAnalysis, setApiProvider, setApiKey } =
+  const { region, sessionId, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, danmakuRegion,
+          setRegion, setSessionId, setFps, setAlias, setEnableAnalysis, setApiBaseUrl, setApiModel, setApiKey } =
     useSessionStore()
   const [isStarting, setIsStarting] = useState(false)
   const [isStopping, setIsStopping] = useState(false)
@@ -111,7 +111,8 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
         fps,
         alias: alias || undefined,
         enable_analysis: enableAnalysis,
-        api_provider: apiProvider || undefined,
+        api_base_url: apiBaseUrl || undefined,
+        api_model: apiModel || undefined,
         api_key: apiKey || undefined,
         danmaku_region: danmakuRegion ? {
           left: danmakuRegion.x,
@@ -127,7 +128,7 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     } finally {
       setIsStarting(false)
     }
-  }, [region, fps, alias, enableAnalysis, apiProvider, apiKey, danmakuRegion, setSessionId, spawnBorderWindow])
+  }, [region, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, danmakuRegion, setSessionId, spawnBorderWindow])
 
   const handleStop = useCallback(async () => {
     if (!sessionId) return
@@ -196,26 +197,27 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
 
           {enableAnalysis && (
             <>
-              <select
-                value={apiProvider}
-                onChange={(e) => setApiProvider(e.target.value)}
-                className="px-2 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600"
-              >
-                <option value="">选择 AI 提供商</option>
-                <option value="doubao">豆包 (Doubao)</option>
-                <option value="qwen">通义千问 (Qwen)</option>
-                <option value="openai">OpenAI</option>
-              </select>
-
-              {apiProvider && (
-                <input
-                  type="password"
-                  placeholder="API Key"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  className="px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500"
-                />
-              )}
+              <input
+                type="text"
+                placeholder="API Base URL"
+                value={apiBaseUrl}
+                onChange={(e) => setApiBaseUrl(e.target.value)}
+                className="px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500"
+              />
+              <input
+                type="text"
+                placeholder="模型名称 (如 doubao-seed-2.0-pro)"
+                value={apiModel}
+                onChange={(e) => setApiModel(e.target.value)}
+                className="px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500"
+              />
+              <input
+                type="password"
+                placeholder="API Key"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                className="px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500"
+              />
             </>
           )}
         </div>

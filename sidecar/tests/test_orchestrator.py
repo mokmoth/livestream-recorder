@@ -28,7 +28,7 @@ def env():
 
 
 def test_orchestrator_start_creates_db(env):
-    config = {"enable_analysis": True, "api_provider": "", "api_key": "", "danmaku_region": None}
+    config = {"enable_analysis": True, "api_base_url": "", "api_key": "", "api_model": "", "danmaku_region": None}
     orch = PipelineOrchestrator()
     orch.start(env["session_dir"], env["audio_path"], config, session_start=time.monotonic())
     assert os.path.exists(os.path.join(env["session_dir"], "session.db"))
@@ -36,7 +36,7 @@ def test_orchestrator_start_creates_db(env):
 
 
 def test_orchestrator_stop_sets_done_status(env):
-    config = {"enable_analysis": True, "api_provider": "", "api_key": "", "danmaku_region": None}
+    config = {"enable_analysis": True, "api_base_url": "", "api_key": "", "api_model": "", "danmaku_region": None}
     orch = PipelineOrchestrator()
     orch.start(env["session_dir"], env["audio_path"], config, session_start=time.monotonic())
     frame = np.random.randint(0, 255, (100, 100, 4), dtype=np.uint8)
@@ -50,7 +50,7 @@ def test_orchestrator_stop_sets_done_status(env):
 
 
 def test_orchestrator_disabled_does_nothing(env):
-    config = {"enable_analysis": False, "api_provider": "", "api_key": "", "danmaku_region": None}
+    config = {"enable_analysis": False, "api_base_url": "", "api_key": "", "api_model": "", "danmaku_region": None}
     orch = PipelineOrchestrator()
     orch.start(env["session_dir"], env["audio_path"], config, session_start=time.monotonic())
     assert not os.path.exists(os.path.join(env["session_dir"], "session.db"))
@@ -58,7 +58,7 @@ def test_orchestrator_disabled_does_nothing(env):
 
 
 def test_orchestrator_on_frame_dispatches(env):
-    config = {"enable_analysis": True, "api_provider": "", "api_key": "",
+    config = {"enable_analysis": True, "api_base_url": "", "api_key": "", "api_model": "",
               "danmaku_region": {"left": 0, "top": 0, "width": 50, "height": 50}}
     orch = PipelineOrchestrator()
     orch.start(env["session_dir"], env["audio_path"], config, session_start=time.monotonic())

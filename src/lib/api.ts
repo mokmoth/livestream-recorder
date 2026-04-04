@@ -11,7 +11,8 @@ interface StartSessionConfig {
   alias?: string
   enable_analysis?: boolean
   danmaku_region?: { left: number; top: number; width: number; height: number } | null
-  api_provider?: string
+  api_base_url?: string
+  api_model?: string
   api_key?: string
 }
 
@@ -37,7 +38,8 @@ export async function startSession(
     ...(config.alias ? { alias: config.alias } : {}),
     enable_analysis: config.enable_analysis ?? false,
     ...(config.danmaku_region ? { danmaku_region: config.danmaku_region } : {}),
-    ...(config.api_provider ? { api_provider: config.api_provider } : {}),
+    ...(config.api_base_url ? { api_base_url: config.api_base_url } : {}),
+    ...(config.api_model ? { api_model: config.api_model } : {}),
     ...(config.api_key ? { api_key: config.api_key } : {}),
   }
 

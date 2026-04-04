@@ -26,8 +26,9 @@ class SessionConfig(BaseModel):
     # New fields for Phase 1
     enable_analysis: bool = False
     danmaku_region: Optional[dict] = None
-    api_provider: str = ""
+    api_base_url: str = ""
     api_key: str = ""
+    api_model: str = ""
 
 
 class SessionStatus(BaseModel):
