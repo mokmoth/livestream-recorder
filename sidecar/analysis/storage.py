@@ -51,6 +51,24 @@ class ExtractionDB:
                 progress REAL DEFAULT 0.0,
                 error_msg TEXT
             );
+            CREATE TABLE IF NOT EXISTS analysis_segments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                start_time REAL NOT NULL,
+                end_time REAL NOT NULL,
+                summary TEXT NOT NULL,
+                key_info TEXT NOT NULL,
+                events TEXT NOT NULL,
+                content_type TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'done'
+            );
+            CREATE TABLE IF NOT EXISTS analysis_meta (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                content_type TEXT NOT NULL,
+                full_summary TEXT,
+                prompt_template TEXT,
+                analyzed_at TEXT,
+                status TEXT NOT NULL
+            );
         """)
         self._conn.commit()
 
@@ -121,6 +139,40 @@ class ExtractionDB:
     def get_all_statuses(self) -> list[dict]:
         cursor = self._conn.execute("SELECT * FROM extraction_status ORDER BY pipeline")
         return [dict(row) for row in cursor.fetchall()]
+
+    def insert_analysis_segment(self, start_time, end_time, summary, key_info, events, content_type, status="done"):
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO analysis_segments (start_time, end_time, summary, key_info, events, content_type, status) VALUES (?,?,?,?,?,?,?)",
+                (start_time, end_time, summary, key_info, events, content_type, status))
+            self._conn.commit()
+
+    def query_analysis_segments(self, from_time, to_time):
+        cursor = self._conn.execute(
+            "SELECT * FROM analysis_segments WHERE start_time >= ? AND end_time <= ? ORDER BY start_time",
+            (from_time, to_time))
+        return [dict(row) for row in cursor.fetchall()]
+
+    def clear_analysis(self):
+        with self._lock:
+            self._conn.execute("DELETE FROM analysis_segments")
+            self._conn.execute("DELETE FROM analysis_meta")
+            self._conn.commit()
+
+    def set_analysis_meta(self, content_type, full_summary, prompt_template, status):
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock:
+            self._conn.execute("DELETE FROM analysis_meta")
+            self._conn.execute(
+                "INSERT INTO analysis_meta (content_type, full_summary, prompt_template, analyzed_at, status) VALUES (?,?,?,?,?)",
+                (content_type, full_summary, prompt_template, now, status))
+            self._conn.commit()
+
+    def get_analysis_meta(self):
+        cursor = self._conn.execute("SELECT * FROM analysis_meta LIMIT 1")
+        row = cursor.fetchone()
+        return dict(row) if row else None
 
     def close(self) -> None:
         self._conn.close()
