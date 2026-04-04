@@ -3,6 +3,8 @@ import RegionSelector from './components/RegionOverlay/RegionSelector'
 import RecordingBorder from './components/StreamPanel/RecordingBorder'
 import RecordingHistory from './components/RecordingHistory/RecordingHistory'
 import StreamPanel from './components/StreamPanel/StreamPanel'
+import SessionDetail from './components/SessionDetail/SessionDetail'
+import { useSessionStore } from './stores/sessionStore'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,6 +26,12 @@ function AppContent() {
 
   if (pathname === '/recording-border') {
     return <RecordingBorder />
+  }
+
+  const currentView = useSessionStore((s) => s.currentView)
+
+  if (typeof currentView === 'object' && currentView.type === 'session-detail') {
+    return <SessionDetail dirName={currentView.dirName} />
   }
 
   return (

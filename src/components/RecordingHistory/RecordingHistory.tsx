@@ -62,7 +62,7 @@ function ExtractionProgress({ statuses }: { statuses: RecordingEntry['extraction
 }
 
 function RecordingRow({ entry }: { entry: RecordingEntry }) {
-  const { apiBaseUrl, apiKey, apiModel } = useSessionStore()
+  const { apiBaseUrl, apiKey, apiModel, navigateTo } = useSessionStore()
   const [analysisPending, setAnalysisPending] = useState(false)
 
   // Reset pending when backend catches up
@@ -127,7 +127,10 @@ function RecordingRow({ entry }: { entry: RecordingEntry }) {
   return (
     <div className="flex items-center justify-between py-2.5 px-3 rounded-lg hover:bg-gray-800/50 transition-colors">
       {/* Left: info */}
-      <div className="flex flex-col gap-0.5 min-w-0">
+      <div
+        className="flex flex-col gap-0.5 min-w-0 cursor-pointer hover:opacity-80"
+        onClick={() => navigateTo({ type: 'session-detail', dirName: entry.dir_name })}
+      >
         <span className="text-sm text-gray-200 truncate">{entry.dir_name}</span>
         <div className="flex gap-3 text-xs text-gray-500">
           <span>{formatTime(entry.created_at)}</span>
