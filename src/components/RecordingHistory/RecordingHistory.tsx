@@ -200,16 +200,8 @@ export default function RecordingHistory() {
     staleTime: 3000,
     retry: 3,
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
-    // Auto-refresh every 3s when any pipeline or analysis is still running
-    refetchInterval: (query) => {
-      const data = query.state.data
-      if (!data) return false
-      const hasRunning = data.some((r: RecordingEntry) =>
-        r.extraction_status?.some((s) => s.status === 'running') ||
-        r.analysis_status === 'running'
-      )
-      return hasRunning ? 3000 : false
-    },
+    // Always poll every 5s — reliable for tracking extraction, analysis, and post-trigger updates
+    refetchInterval: 5000,
   })
 
   return (
