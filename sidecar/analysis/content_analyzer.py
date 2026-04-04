@@ -153,8 +153,10 @@ class ContentAnalyzer:
         url = f"{self._cloud.base_url}/chat/completions"
         body = {"model": self._cloud.model, "messages": [{"role": "user", "content": prompt}],
                 "max_tokens": 4096, "temperature": 0.3}
-        logger.debug("AI request to {} (prompt length={})", url, len(prompt))
-        resp = self._cloud._http.post(url, headers=self._cloud._auth_headers(), json=body, timeout=120.0)
+        # Timeout scales with prompt size: base 60s + 1s per 500 chars, min 60s, no upper cap
+        timeout = max(60.0, 60.0 + len(prompt) / 500)
+        logger.debug("AI request to {} (prompt length={}, timeout={}s)", url, len(prompt), int(timeout))
+        resp = self._cloud._http.post(url, headers=self._cloud._auth_headers(), json=body, timeout=timeout)
         resp.raise_for_status()
         data = resp.json()
         choices = data.get("choices", [])
