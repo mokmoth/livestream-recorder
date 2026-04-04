@@ -34,6 +34,7 @@ class SessionConfig(BaseModel):
     asr_resource_id: str = "volc.bigasr.sauc.duration"
     asr_mode: str = "auto"  # "cloud", "local", "auto"
     whisper_model: str = "base"  # "tiny", "base", "small", "medium", "large-v3"
+    audio_device_index: int = 0
 
 
 class SessionStatus(BaseModel):

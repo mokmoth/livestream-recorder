@@ -36,6 +36,7 @@ vi.mock('../../lib/api', () => ({
   startSession: vi.fn(),
   stopSession: vi.fn(),
   fetchSessionStatus: vi.fn(),
+  fetchAudioDevices: vi.fn(() => Promise.resolve([{ index: 0, name: 'Default' }])),
 }))
 
 function createWrapper() {

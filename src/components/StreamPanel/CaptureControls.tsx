@@ -1,8 +1,9 @@
 import { useState, useCallback } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { listen } from '@tauri-apps/api/event'
 import { useSessionStore } from '../../stores/sessionStore'
-import { startSession, stopSession } from '../../lib/api'
+import { startSession, stopSession, fetchAudioDevices } from '../../lib/api'
 import type { RegionCoords } from '../../stores/sessionStore'
 
 const FPS_OPTIONS = [5, 15, 30] as const
@@ -12,9 +13,15 @@ interface CaptureControlsProps {
 }
 
 export default function CaptureControls({ isRecording }: CaptureControlsProps) {
-  const { region, sessionId, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, asrMode, whisperModel, danmakuRegion,
-          setRegion, setSessionId, setFps, setAlias, setEnableAnalysis, setApiBaseUrl, setApiModel, setApiKey, setAsrAppKey, setAsrAccessKey, setAsrMode, setWhisperModel } =
+  const { region, sessionId, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, asrMode, whisperModel, danmakuRegion, audioDeviceIndex,
+          setRegion, setSessionId, setFps, setAlias, setEnableAnalysis, setApiBaseUrl, setApiModel, setApiKey, setAsrAppKey, setAsrAccessKey, setAsrMode, setWhisperModel, setAudioDeviceIndex } =
     useSessionStore()
+  const { data: audioDevices } = useQuery({
+    queryKey: ['audio-devices'],
+    queryFn: fetchAudioDevices,
+    staleTime: 30000,
+    retry: 2,
+  })
   const [isStarting, setIsStarting] = useState(false)
   const [isStopping, setIsStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -124,6 +131,7 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
         asr_access_key: asrAccessKey || undefined,
         asr_mode: asrMode,
         whisper_model: whisperModel,
+        audio_device_index: audioDeviceIndex,
       })
       setSessionId(response.session_id)
       spawnBorderWindow(region)
@@ -132,7 +140,7 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     } finally {
       setIsStarting(false)
     }
-  }, [region, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, asrMode, whisperModel, danmakuRegion, setSessionId, spawnBorderWindow])
+  }, [region, fps, alias, enableAnalysis, apiBaseUrl, apiModel, apiKey, asrAppKey, asrAccessKey, asrMode, whisperModel, danmakuRegion, audioDeviceIndex, setSessionId, spawnBorderWindow])
 
   const handleStop = useCallback(async () => {
     if (!sessionId) return
@@ -185,6 +193,27 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
           onChange={(e) => setAlias(e.target.value)}
           className="px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500"
         />
+      )}
+
+      {/* Audio device selector */}
+      {!isRecording && (
+        <div className="flex flex-col gap-1">
+          <select
+            value={audioDeviceIndex}
+            onChange={(e) => setAudioDeviceIndex(Number(e.target.value))}
+            className="px-2 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600"
+          >
+            {audioDevices && audioDevices.length > 0 ? (
+              audioDevices.map((d) => (
+                <option key={d.index} value={d.index}>
+                  音频设备: {d.name}
+                </option>
+              ))
+            ) : (
+              <option value={0}>默认音频设备</option>
+            )}
+          </select>
+        </div>
       )}
 
       {/* Analysis settings — only when not recording */}

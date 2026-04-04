@@ -95,7 +95,7 @@ class SessionManager:
             self._transition_to_error(session_id, error_msg)
 
         # Audio capture is non-fatal — may return None if device unavailable
-        audio_proc = start_audio_capture(audio_path)
+        audio_proc = start_audio_capture(audio_path, audio_device_index=config.audio_device_index)
 
         orchestrator = PipelineOrchestrator()
         orchestrator.start(

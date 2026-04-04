@@ -49,6 +49,7 @@ interface SessionStore {
   asrMode: string  // 'cloud' | 'local' | 'auto'
   whisperModel: string
   danmakuRegion: RegionCoords | null
+  audioDeviceIndex: number
   setRegion: (region: RegionCoords) => void
   setSessionId: (id: string | null) => void
   setFps: (fps: number) => void
@@ -62,6 +63,7 @@ interface SessionStore {
   setAsrMode: (v: string) => void
   setWhisperModel: (v: string) => void
   setDanmakuRegion: (r: RegionCoords | null) => void
+  setAudioDeviceIndex: (v: number) => void
 }
 
 export const useSessionStore = create<SessionStore>()(
@@ -80,6 +82,7 @@ export const useSessionStore = create<SessionStore>()(
       asrMode: 'auto',
       whisperModel: 'base',
       danmakuRegion: null,
+      audioDeviceIndex: 0,
       setRegion: (region) => set((state) => ({ ...state, region })),
       setSessionId: (sessionId) => set((state) => ({ ...state, sessionId })),
       setFps: (fps) => set((state) => ({ ...state, fps })),
@@ -93,6 +96,7 @@ export const useSessionStore = create<SessionStore>()(
       setAsrMode: (asrMode) => set((state) => ({ ...state, asrMode })),
       setWhisperModel: (whisperModel) => set((state) => ({ ...state, whisperModel })),
       setDanmakuRegion: (danmakuRegion) => set((state) => ({ ...state, danmakuRegion })),
+      setAudioDeviceIndex: (audioDeviceIndex) => set((state) => ({ ...state, audioDeviceIndex })),
     }),
     {
       name: 'session-settings',
@@ -107,6 +111,7 @@ export const useSessionStore = create<SessionStore>()(
         asrAccessKey: state.asrAccessKey,
         asrMode: state.asrMode,
         whisperModel: state.whisperModel,
+        audioDeviceIndex: state.audioDeviceIndex,
       }),
     }
   )

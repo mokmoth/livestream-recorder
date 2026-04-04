@@ -1,5 +1,6 @@
 """FFmpeg audio capture subprocess management for system audio recording."""
 
+import re
 import signal
 import subprocess
 import sys
@@ -27,7 +28,43 @@ def detect_platform() -> str:
         return "linux"
 
 
-def start_audio_capture(output_path: str) -> Optional[subprocess.Popen]:
+def list_audio_devices() -> list[dict]:
+    """List available audio input devices on the current platform.
+
+    Returns list of {"index": int, "name": str}
+    """
+    platform = detect_platform()
+    if platform != "darwin":
+        return [{"index": 0, "name": "Default"}]
+
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-f", "avfoundation", "-list_devices", "true", "-i", ""],
+            capture_output=True, text=True, timeout=10,
+        )
+        # Parse stderr for audio devices
+        lines = result.stderr.split("\n")
+        devices = []
+        in_audio = False
+        for line in lines:
+            if "audio devices" in line.lower():
+                in_audio = True
+                continue
+            if in_audio and "[" in line and "]" in line:
+                # Parse lines like: [AVFoundation indev @ 0x...] [0] MacBook Air麦克风
+                match = re.search(r'\[(\d+)\]\s+(.+)$', line)
+                if match:
+                    devices.append({
+                        "index": int(match.group(1)),
+                        "name": match.group(2).strip(),
+                    })
+        return devices if devices else [{"index": 0, "name": "Default"}]
+    except Exception as exc:
+        logger.warning("Failed to list audio devices: {}", exc)
+        return [{"index": 0, "name": "Default"}]
+
+
+def start_audio_capture(output_path: str, audio_device_index: int = 0) -> Optional[subprocess.Popen]:
     """
     Launch an FFmpeg subprocess that captures system audio to a WAV file.
 
@@ -39,6 +76,7 @@ def start_audio_capture(output_path: str) -> Optional[subprocess.Popen]:
 
     Args:
         output_path: Absolute path for the output WAV file.
+        audio_device_index: Index of the audio input device (macOS avfoundation only).
 
     Returns:
         Running subprocess.Popen instance, or None if audio capture could not start.
@@ -52,7 +90,7 @@ def start_audio_capture(output_path: str) -> Optional[subprocess.Popen]:
             "-y",
             "-loglevel", "error",
             "-f", "avfoundation",
-            "-i", ":0",            # Default audio device on macOS
+            "-i", f":{audio_device_index}",  # Selected audio device on macOS
             "-ac", "1",            # Mono
             "-ar", "16000",        # 16 kHz sample rate
             "-acodec", "pcm_s16le",

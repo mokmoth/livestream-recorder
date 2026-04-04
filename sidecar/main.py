@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
+from api.devices import router as devices_router
 from api.health import router as health_router
 from api.recordings import router as recordings_router
 from api.session import router as session_router
@@ -55,6 +56,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(devices_router)
 app.include_router(health_router)
 app.include_router(recordings_router)
 app.include_router(session_router)

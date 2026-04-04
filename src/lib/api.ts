@@ -18,6 +18,7 @@ interface StartSessionConfig {
   asr_access_key?: string
   asr_mode?: string
   whisper_model?: string
+  audio_device_index?: number
 }
 
 async function handleResponse<T>(response: Response): Promise<T> {
@@ -49,6 +50,7 @@ export async function startSession(
     ...(config.asr_access_key ? { asr_access_key: config.asr_access_key } : {}),
     asr_mode: config.asr_mode ?? 'auto',
     whisper_model: config.whisper_model ?? 'base',
+    audio_device_index: config.audio_device_index ?? 0,
   }
 
   const response = await fetch(`${SIDECAR_URL}/session/start`, {
@@ -95,4 +97,11 @@ export async function fetchRecordings(): Promise<RecordingEntry[]> {
     }
   )
   return handleResponse<RecordingEntry[]>(response)
+}
+
+export async function fetchAudioDevices(): Promise<Array<{ index: number; name: string }>> {
+  const response = await fetch(`${SIDECAR_URL}/devices/audio`).catch((err: unknown) => {
+    throw new Error(`Failed to connect to sidecar: ${err instanceof Error ? err.message : String(err)}`)
+  })
+  return handleResponse<Array<{ index: number; name: string }>>(response)
 }
