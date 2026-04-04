@@ -12,7 +12,8 @@ interface CaptureControlsProps {
 }
 
 export default function CaptureControls({ isRecording }: CaptureControlsProps) {
-  const { region, sessionId, fps, alias, setRegion, setSessionId, setFps, setAlias } =
+  const { region, sessionId, fps, alias, enableAnalysis, apiProvider, apiKey, danmakuRegion,
+          setRegion, setSessionId, setFps, setAlias, setEnableAnalysis, setApiProvider, setApiKey } =
     useSessionStore()
   const [isStarting, setIsStarting] = useState(false)
   const [isStopping, setIsStopping] = useState(false)
@@ -105,7 +106,20 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     setError(null)
     setIsStarting(true)
     try {
-      const response = await startSession({ region, fps, alias: alias || undefined })
+      const response = await startSession({
+        region,
+        fps,
+        alias: alias || undefined,
+        enable_analysis: enableAnalysis,
+        api_provider: apiProvider || undefined,
+        api_key: apiKey || undefined,
+        danmaku_region: danmakuRegion ? {
+          left: danmakuRegion.x,
+          top: danmakuRegion.y,
+          width: danmakuRegion.width,
+          height: danmakuRegion.height,
+        } : undefined,
+      })
       setSessionId(response.session_id)
       spawnBorderWindow(region)
     } catch (err) {
@@ -113,7 +127,7 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     } finally {
       setIsStarting(false)
     }
-  }, [region, fps, alias, setSessionId, spawnBorderWindow])
+  }, [region, fps, alias, enableAnalysis, apiProvider, apiKey, danmakuRegion, setSessionId, spawnBorderWindow])
 
   const handleStop = useCallback(async () => {
     if (!sessionId) return
@@ -165,6 +179,46 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
           onChange={(e) => setAlias(e.target.value)}
           className="px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500"
         />
+      )}
+
+      {/* Analysis settings — only when not recording */}
+      {!isRecording && (
+        <div className="flex flex-col gap-2">
+          <label className="flex items-center gap-2 text-sm text-gray-300">
+            <input
+              type="checkbox"
+              checked={enableAnalysis}
+              onChange={(e) => setEnableAnalysis(e.target.checked)}
+              className="rounded border-gray-600 bg-gray-700"
+            />
+            启用内容分析
+          </label>
+
+          {enableAnalysis && (
+            <>
+              <select
+                value={apiProvider}
+                onChange={(e) => setApiProvider(e.target.value)}
+                className="px-2 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600"
+              >
+                <option value="">选择 AI 提供商</option>
+                <option value="doubao">豆包 (Doubao)</option>
+                <option value="qwen">通义千问 (Qwen)</option>
+                <option value="openai">OpenAI</option>
+              </select>
+
+              {apiProvider && (
+                <input
+                  type="password"
+                  placeholder="API Key"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  className="px-3 py-1.5 text-sm bg-gray-700 text-gray-100 rounded-md border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                />
+              )}
+            </>
+          )}
+        </div>
       )}
 
       {/* Start / Stop buttons */}

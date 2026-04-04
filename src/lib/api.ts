@@ -9,6 +9,10 @@ interface StartSessionConfig {
   region: RegionCoords
   fps: number
   alias?: string
+  enable_analysis?: boolean
+  danmaku_region?: { left: number; top: number; width: number; height: number } | null
+  api_provider?: string
+  api_key?: string
 }
 
 async function handleResponse<T>(response: Response): Promise<T> {
@@ -31,6 +35,10 @@ export async function startSession(
     },
     fps: config.fps,
     ...(config.alias ? { alias: config.alias } : {}),
+    enable_analysis: config.enable_analysis ?? false,
+    ...(config.danmaku_region ? { danmaku_region: config.danmaku_region } : {}),
+    ...(config.api_provider ? { api_provider: config.api_provider } : {}),
+    ...(config.api_key ? { api_key: config.api_key } : {}),
   }
 
   const response = await fetch(`${SIDECAR_URL}/session/start`, {

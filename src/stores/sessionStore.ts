@@ -31,10 +31,18 @@ interface SessionStore {
   sessionId: string | null
   fps: number
   alias: string
+  enableAnalysis: boolean
+  apiProvider: string
+  apiKey: string
+  danmakuRegion: RegionCoords | null
   setRegion: (region: RegionCoords) => void
   setSessionId: (id: string | null) => void
   setFps: (fps: number) => void
   setAlias: (alias: string) => void
+  setEnableAnalysis: (v: boolean) => void
+  setApiProvider: (v: string) => void
+  setApiKey: (v: string) => void
+  setDanmakuRegion: (r: RegionCoords | null) => void
 }
 
 export const useSessionStore = create<SessionStore>((set) => ({
@@ -42,8 +50,16 @@ export const useSessionStore = create<SessionStore>((set) => ({
   sessionId: null,
   fps: 15,
   alias: '',
+  enableAnalysis: false,
+  apiProvider: '',
+  apiKey: '',
+  danmakuRegion: null,
   setRegion: (region) => set((state) => ({ ...state, region })),
   setSessionId: (sessionId) => set((state) => ({ ...state, sessionId })),
   setFps: (fps) => set((state) => ({ ...state, fps })),
   setAlias: (alias) => set((state) => ({ ...state, alias })),
+  setEnableAnalysis: (enableAnalysis) => set((state) => ({ ...state, enableAnalysis })),
+  setApiProvider: (apiProvider) => set((state) => ({ ...state, apiProvider })),
+  setApiKey: (apiKey) => set((state) => ({ ...state, apiKey })),
+  setDanmakuRegion: (danmakuRegion) => set((state) => ({ ...state, danmakuRegion })),
 }))
