@@ -23,6 +23,11 @@ class SessionConfig(BaseModel):
     region: dict  # Expected keys: left, top, width, height
     fps: int
     alias: str = ""
+    # New fields for Phase 1
+    enable_analysis: bool = False
+    danmaku_region: Optional[dict] = None
+    api_provider: str = ""
+    api_key: str = ""
 
 
 class SessionStatus(BaseModel):

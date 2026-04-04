@@ -9,6 +9,7 @@ from typing import Optional
 import psutil
 from loguru import logger
 
+from analysis.orchestrator import PipelineOrchestrator
 from capture.audio_capture import start_audio_capture, stop_audio_capture
 from capture.ffmpeg_writer import FFmpegWriter
 from capture.screen_capture import ScreenCaptureLoop
@@ -30,6 +31,7 @@ class _SessionRecord:
     capture_loop: Optional[ScreenCaptureLoop] = None
     audio_proc: Optional[object] = None
     video_writer: Optional[FFmpegWriter] = None
+    orchestrator: Optional[PipelineOrchestrator] = None
     error_message: Optional[str] = None
 
 
@@ -89,14 +91,28 @@ class SessionManager:
             height=region["height"],
         )
 
-        def on_frame(frame, timestamp):  # noqa: ANN001
-            writer.write_frame(frame)
-
         def on_capture_error(error_msg: str) -> None:
             self._transition_to_error(session_id, error_msg)
 
         # Audio capture is non-fatal — may return None if device unavailable
         audio_proc = start_audio_capture(audio_path)
+
+        orchestrator = PipelineOrchestrator()
+        orchestrator.start(
+            session_dir=session_dir_str,
+            audio_path=audio_path,
+            config={
+                "enable_analysis": config.enable_analysis,
+                "api_provider": config.api_provider,
+                "api_key": config.api_key,
+                "danmaku_region": config.danmaku_region,
+            },
+            session_start=session_start,
+        )
+
+        def on_frame(frame, timestamp):  # noqa: ANN001
+            writer.write_frame(frame)
+            orchestrator.on_frame(frame, timestamp)
 
         capture_loop.start(on_frame, on_error=on_capture_error)
 
@@ -111,6 +127,7 @@ class SessionManager:
             capture_loop=capture_loop,
             audio_proc=audio_proc,
             video_writer=writer,
+            orchestrator=orchestrator,
         )
         self._sessions[session_id] = record
         return self._to_status(record)
@@ -142,6 +159,7 @@ class SessionManager:
             capture_loop=record.capture_loop,
             audio_proc=record.audio_proc,
             video_writer=record.video_writer,
+            orchestrator=record.orchestrator,
         )
         self._sessions[session_id] = updated
 
@@ -155,6 +173,9 @@ class SessionManager:
         if updated.video_writer is not None:
             updated.video_writer.close()
 
+        if updated.orchestrator is not None:
+            updated.orchestrator.stop()
+
         # Transition to idle
         idle = _SessionRecord(
             session_id=record.session_id,
@@ -167,6 +188,7 @@ class SessionManager:
             capture_loop=None,
             audio_proc=None,
             video_writer=None,
+            orchestrator=None,
         )
         self._sessions[session_id] = idle
         return self._to_status(idle)
@@ -209,6 +231,12 @@ class SessionManager:
         if record.audio_proc is not None:
             try:
                 stop_audio_capture(record.audio_proc)
+            except Exception:
+                pass
+
+        if record.orchestrator is not None:
+            try:
+                record.orchestrator.stop()
             except Exception:
                 pass
 
