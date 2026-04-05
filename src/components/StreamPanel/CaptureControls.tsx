@@ -257,36 +257,38 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
             <p className="text-xs text-gray-500">
               存储路径 {storageInfo ? `(剩余 ${storageInfo.free_gb} GB)` : ''}
             </p>
-            <button
-              onClick={async () => {
-                try {
-                  const { open } = await import('@tauri-apps/plugin-dialog')
-                  const selected = await open({ directory: true, title: '选择录制存储目录' })
-                  if (selected) {
-                    await setStoragePathApi(selected as string)
-                    refetchStorage()
+            <div className="flex gap-2">
+              <button
+                onClick={async () => {
+                  try {
+                    const { open } = await import('@tauri-apps/plugin-dialog')
+                    const selected = await open({ directory: true, title: '选择录制存储目录' })
+                    if (selected) {
+                      await setStoragePathApi(selected as string)
+                      refetchStorage()
+                    }
+                  } catch (e) {
+                    setError(`路径设置失败: ${e instanceof Error ? e.message : String(e)}`)
                   }
-                } catch (e) {
-                  setError(`路径设置失败: ${e instanceof Error ? e.message : String(e)}`)
-                }
-              }}
-              className="px-2 py-0.5 text-xs text-blue-400 hover:text-blue-300 transition-colors"
-            >
-              更改目录
-            </button>
-            <button
-              onClick={async () => {
-                try {
-                  await setStoragePathApi('')
-                  refetchStorage()
-                } catch (e) {
-                  setError(`重置失败: ${e instanceof Error ? e.message : String(e)}`)
-                }
-              }}
-              className="px-2 py-0.5 text-xs text-gray-500 hover:text-gray-300 transition-colors"
-            >
-              重置
-            </button>
+                }}
+                className="px-2 py-0.5 text-xs text-blue-400 hover:text-blue-300 transition-colors"
+              >
+                更改目录
+              </button>
+              <button
+                onClick={async () => {
+                  try {
+                    await setStoragePathApi('')
+                    refetchStorage()
+                  } catch (e) {
+                    setError(`重置失败: ${e instanceof Error ? e.message : String(e)}`)
+                  }
+                }}
+                className="px-2 py-0.5 text-xs text-gray-500 hover:text-gray-300 transition-colors"
+              >
+                重置
+              </button>
+            </div>
           </div>
           <p className="text-xs text-gray-400 truncate" title={storageInfo?.path}>
             {storageInfo?.path || '加载中...'}
