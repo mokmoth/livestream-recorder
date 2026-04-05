@@ -163,6 +163,48 @@ with ThreadPoolExecutor(max_workers=3) as pool:
 | `src/lib/api.ts` | Modify | Add interrupted/resume/dismiss API functions |
 | `src/stores/sessionStore.ts` | Modify | Add interrupted session state |
 
+## Module 4: Storage Path Configuration & Disk Space Monitoring
+
+### Configurable Storage Path
+
+Currently recordings are saved to `~/Library/Application Support/LivestreamRecorder/sessions/` (system disk). For multi-hour recordings (50-100GB), users need to save to external drives.
+
+**Backend:**
+- `get_default_base_dir()` in `file_store.py` becomes configurable: reads from a config file or accepts an override
+- New endpoint `GET /settings/storage-path` — returns current storage path
+- New endpoint `POST /settings/storage-path` — sets custom storage path, validates the directory exists and is writable
+- Storage path persisted to `~/.config/LivestreamRecorder/settings.json` (separate from session data, survives path changes)
+
+**Frontend:**
+- Settings area (in CaptureControls or a new settings section) with a path input + "选择目录" button
+- Persisted in localStorage and sent to backend on change
+- Displays current path and available space
+
+### Disk Space Monitoring
+
+During recording, monitor available disk space on the target volume:
+
+- **Check interval:** Every 30 seconds (using `shutil.disk_usage()`)
+- **Warning threshold (1GB):** Log warning, set `extraction_status` to show warning in UI, show yellow banner: "磁盘空间不足 (剩余 800MB)，建议尽快停止录制"
+- **Critical threshold (500MB):** Automatically trigger safe stop — finalize current video segment, close audio, stop capture loop, transition session to idle. Log the reason.
+- **Frontend:** During recording, StatsStrip shows remaining disk space alongside CPU/duration/file size
+
+**Implementation:**
+- Add a `DiskMonitor` thread in the orchestrator that checks space periodically
+- On warning: update a shared status that the frontend polls
+- On critical: call `session_manager.stop_session()` programmatically
+
+### File Changes (additional)
+
+| File | Action | Change |
+|------|--------|--------|
+| `sidecar/storage/file_store.py` | Modify | Configurable base dir, disk space check |
+| `sidecar/api/settings.py` | Create | Storage path get/set endpoints |
+| `sidecar/main.py` | Modify | Register settings router |
+| `src/stores/sessionStore.ts` | Modify | Add storagePath setting |
+| `src/components/StreamPanel/StatsStrip.tsx` | Modify | Show remaining disk space |
+| `src/components/StreamPanel/CaptureControls.tsx` | Modify | Storage path selector |
+
 ## Error Handling
 
 - FFmpeg segment mode crash: current segment lost, previous segments intact
@@ -170,6 +212,8 @@ with ThreadPoolExecutor(max_workers=3) as pool:
 - Resume with changed screen resolution: warn user, allow override
 - Parallel analysis API rate limiting: exponential backoff per thread
 - Segment file missing during playback: skip to next segment, show warning
+- Disk full during recording: safe stop with finalized segments, no data corruption
+- Custom storage path removed/unmounted: fall back to default path, warn user
 
 ## Out of Scope
 
