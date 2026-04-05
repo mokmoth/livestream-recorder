@@ -70,7 +70,8 @@ class SessionManager:
         self._assert_no_active_recording()
 
         session_id = self._generate_session_id()
-        base_dir = get_default_base_dir()
+        from storage.file_store import get_active_base_dir
+        base_dir = get_active_base_dir()
         session_dir = get_session_dir(base_dir, alias=config.alias)
         session_dir_str = str(session_dir)
 

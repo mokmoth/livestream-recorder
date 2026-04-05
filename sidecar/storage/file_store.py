@@ -47,13 +47,19 @@ def get_default_base_dir() -> str:
     return str(base / "LivestreamRecorder" / "sessions")
 
 
+def get_active_base_dir() -> str:
+    """Get the active storage base dir (custom or default)."""
+    from storage.settings import get_storage_path
+    return get_storage_path()
+
+
 def list_recordings() -> List[RecordingEntry]:
     """
     Scan the sessions directory and return metadata for each recording.
 
     Returns a list of RecordingEntry sorted by creation time (newest first).
     """
-    base_dir = Path(get_default_base_dir())
+    base_dir = Path(get_active_base_dir())
     if not base_dir.exists():
         return []
 
@@ -67,6 +73,11 @@ def list_recordings() -> List[RecordingEntry]:
 
         video_size = video.stat().st_size if video.exists() else 0
         audio_size = audio.stat().st_size if audio.exists() else 0
+
+        # Count video segments
+        segment_count = len(list(child.glob("segment_*.mp4")))
+        if segment_count == 0 and video.exists() and video_size > 0:
+            segment_count = 1  # Legacy single-file recording
 
         # Use directory modification time as creation timestamp
         created_ts = datetime.fromtimestamp(child.stat().st_mtime, tz=timezone.utc)
@@ -113,6 +124,7 @@ def list_recordings() -> List[RecordingEntry]:
                 extraction_status=extraction_status,
                 analysis_status=analysis_status,
                 report_path=report_path_val,
+                segment_count=segment_count,
             )
         )
 

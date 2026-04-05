@@ -74,3 +74,4 @@ class RecordingEntry(BaseModel):
     extraction_status: list[ExtractionStatusEntry] = []
     analysis_status: Optional[str] = None
     report_path: Optional[str] = None
+    segment_count: int = 0
