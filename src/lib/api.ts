@@ -187,3 +187,29 @@ export async function fetchRecordingDetail(dirName: string): Promise<RecordingDe
   )
   return handleResponse<RecordingDetail>(response)
 }
+
+export interface SearchMatch {
+  source: string
+  timestamp: number
+  end_time?: number
+  text: string
+}
+
+export interface SearchResultGroup {
+  dir_name: string
+  matches: SearchMatch[]
+}
+
+export interface SearchResponse {
+  query: string
+  results: SearchResultGroup[]
+}
+
+export async function searchRecordings(query: string): Promise<SearchResponse> {
+  const response = await fetch(
+    `${SIDECAR_URL}/recordings/search?q=${encodeURIComponent(query)}`
+  ).catch((err: unknown) => {
+    throw new Error(`Failed to connect to sidecar: ${err instanceof Error ? err.message : String(err)}`)
+  })
+  return handleResponse<SearchResponse>(response)
+}

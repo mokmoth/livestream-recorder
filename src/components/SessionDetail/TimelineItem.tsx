@@ -16,9 +16,27 @@ interface TimelineItemProps {
   entry: TimelineEntry
   isActive: boolean
   onSeek: (seconds: number) => void
+  searchQuery?: string
 }
 
-export default function TimelineItem({ entry, isActive, onSeek }: TimelineItemProps) {
+function HighlightText({ text, query }: { text: string; query?: string }) {
+  if (!query || !text) return <>{text}</>
+  const lowerText = text.toLowerCase()
+  const lowerQuery = query.toLowerCase()
+  const parts: Array<{ text: string; highlight: boolean }> = []
+  let lastIndex = 0
+  let index = lowerText.indexOf(lowerQuery, lastIndex)
+  while (index !== -1) {
+    if (index > lastIndex) parts.push({ text: text.slice(lastIndex, index), highlight: false })
+    parts.push({ text: text.slice(index, index + query.length), highlight: true })
+    lastIndex = index + query.length
+    index = lowerText.indexOf(lowerQuery, lastIndex)
+  }
+  if (lastIndex < text.length) parts.push({ text: text.slice(lastIndex), highlight: false })
+  return <>{parts.map((p, i) => p.highlight ? <mark key={i} className="bg-yellow-500/40 text-yellow-100 rounded px-0.5">{p.text}</mark> : <span key={i}>{p.text}</span>)}</>
+}
+
+export default function TimelineItem({ entry, isActive, onSeek, searchQuery }: TimelineItemProps) {
   const [showModal, setShowModal] = useState(false)
 
   const activeClass = isActive ? 'border-l-blue-500 bg-gray-800/50' : 'border-l-transparent'
@@ -32,7 +50,7 @@ export default function TimelineItem({ entry, isActive, onSeek }: TimelineItemPr
         >
           {formatTime(entry.timestamp)} - {formatTime(entry.endTime)}
         </button>
-        <p className="text-sm text-gray-200 mt-0.5">{entry.text}</p>
+        <p className="text-sm text-gray-200 mt-0.5"><HighlightText text={entry.text} query={searchQuery} /></p>
       </div>
     )
   }
@@ -54,7 +72,7 @@ export default function TimelineItem({ entry, isActive, onSeek }: TimelineItemPr
             loading="lazy"
           />
           {entry.ocrText && (
-            <p className="text-xs text-gray-500 mt-1 whitespace-pre-wrap">{entry.ocrText}</p>
+            <p className="text-xs text-gray-500 mt-1 whitespace-pre-wrap"><HighlightText text={entry.ocrText} query={searchQuery} /></p>
           )}
         </div>
         {showModal && (
@@ -73,7 +91,7 @@ export default function TimelineItem({ entry, isActive, onSeek }: TimelineItemPr
         >
           {formatTime(entry.timestamp)} - {formatTime(entry.endTime)} [AI 分析]
         </button>
-        <p className="text-sm text-gray-200 mt-1">{entry.summary}</p>
+        <p className="text-sm text-gray-200 mt-1"><HighlightText text={entry.summary} query={searchQuery} /></p>
         {entry.keyInfo.length > 0 && (
           <div className="flex flex-wrap gap-1 mt-1">
             {entry.keyInfo.map((info, i) => (

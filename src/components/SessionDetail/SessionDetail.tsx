@@ -1,11 +1,11 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSessionStore } from '../../stores/sessionStore'
 import { fetchRecordingDetail, getVideoUrl, getAudioUrl } from '../../lib/api'
 import VideoPlayer, { type VideoPlayerHandle } from './VideoPlayer'
 import Timeline from './Timeline'
 
-export default function SessionDetail({ dirName }: { dirName: string }) {
+export default function SessionDetail({ dirName, seekTo }: { dirName: string; seekTo?: number }) {
   const navigateTo = useSessionStore((s) => s.navigateTo)
   const playerRef = useRef<VideoPlayerHandle>(null)
   const [currentTime, setCurrentTime] = useState(0)
@@ -22,6 +22,12 @@ export default function SessionDetail({ dirName }: { dirName: string }) {
   const handleTimeUpdate = useCallback((time: number) => {
     setCurrentTime(time)
   }, [])
+
+  useEffect(() => {
+    if (seekTo != null && detail && playerRef.current) {
+      playerRef.current.seekTo(seekTo)
+    }
+  }, [seekTo, detail])
 
   return (
     <main className="min-h-screen bg-gray-950 text-gray-100">

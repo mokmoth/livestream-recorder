@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
-import { fetchRecordings, triggerRecordingAnalysis } from '../../lib/api'
+import { fetchRecordings, triggerRecordingAnalysis, searchRecordings } from '../../lib/api'
+import type { SearchResponse } from '../../lib/api'
 import { useSessionStore } from '../../stores/sessionStore'
 import type { RecordingEntry } from '../../stores/sessionStore'
+import SearchResults from './SearchResults'
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B'
@@ -201,6 +203,9 @@ function RecordingRow({ entry }: { entry: RecordingEntry }) {
 
 export default function RecordingHistory() {
   const sessionId = useSessionStore((s) => s.sessionId)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<SearchResponse | null>(null)
+  const [isSearching, setIsSearching] = useState(false)
 
   const { data: recordings, isLoading, error, refetch } = useQuery({
     queryKey: ['recordings', sessionId],
@@ -212,36 +217,90 @@ export default function RecordingHistory() {
     refetchInterval: 5000,
   })
 
+  const handleSearch = async (query: string) => {
+    if (!query.trim()) {
+      setSearchResults(null)
+      return
+    }
+    setIsSearching(true)
+    try {
+      const results = await searchRecordings(query.trim())
+      setSearchResults(results)
+    } catch (e) {
+      console.error('Search failed:', e)
+      setSearchResults(null)
+    } finally {
+      setIsSearching(false)
+    }
+  }
+
   return (
     <div className="rounded-xl border border-gray-800 bg-gray-900 p-6 shadow-lg">
       <h2 className="text-base font-semibold text-gray-100 mb-3">录制历史</h2>
 
-      {isLoading && (
-        <p className="text-sm text-gray-500">加载中...</p>
-      )}
-
-      {error && (
-        <div className="flex items-center gap-2">
-          <p className="text-sm text-red-400">加载失败</p>
+      <div className="flex items-center gap-2 mb-3">
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value)
+            if (!e.target.value.trim()) setSearchResults(null)
+          }}
+          onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(searchQuery) }}
+          placeholder="搜索所有录制内容..."
+          className="flex-1 bg-gray-800 border border-gray-700 rounded px-3 py-1.5 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-gray-500"
+        />
+        <button
+          onClick={() => handleSearch(searchQuery)}
+          disabled={isSearching}
+          className="px-3 py-1.5 text-sm bg-gray-700 hover:bg-gray-600 text-gray-300 rounded transition-colors disabled:opacity-50"
+        >
+          {isSearching ? '搜索中...' : '搜索'}
+        </button>
+        {searchResults && (
           <button
-            onClick={() => refetch()}
-            className="px-2 py-0.5 text-xs bg-gray-700 hover:bg-gray-600 text-gray-300 rounded transition-colors"
+            onClick={() => { setSearchResults(null); setSearchQuery('') }}
+            className="px-3 py-1.5 text-sm bg-gray-700 hover:bg-gray-600 text-gray-300 rounded transition-colors"
           >
-            重试
+            清除
           </button>
-        </div>
+        )}
+      </div>
+
+      {searchResults && (
+        <SearchResults results={searchResults.results} query={searchResults.query} />
       )}
 
-      {recordings && recordings.length === 0 && (
-        <p className="text-sm text-gray-500">暂无录制记录</p>
-      )}
+      {!searchResults && (
+        <>
+          {isLoading && (
+            <p className="text-sm text-gray-500">加载中...</p>
+          )}
 
-      {recordings && recordings.length > 0 && (
-        <div className="flex flex-col gap-0.5">
-          {recordings.map((entry) => (
-            <RecordingRow key={entry.dir_name} entry={entry} />
-          ))}
-        </div>
+          {error && (
+            <div className="flex items-center gap-2">
+              <p className="text-sm text-red-400">加载失败</p>
+              <button
+                onClick={() => refetch()}
+                className="px-2 py-0.5 text-xs bg-gray-700 hover:bg-gray-600 text-gray-300 rounded transition-colors"
+              >
+                重试
+              </button>
+            </div>
+          )}
+
+          {recordings && recordings.length === 0 && (
+            <p className="text-sm text-gray-500">暂无录制记录</p>
+          )}
+
+          {recordings && recordings.length > 0 && (
+            <div className="flex flex-col gap-0.5">
+              {recordings.map((entry) => (
+                <RecordingRow key={entry.dir_name} entry={entry} />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   )

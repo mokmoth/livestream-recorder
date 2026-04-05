@@ -31,7 +31,7 @@ function AppContent() {
   const currentView = useSessionStore((s) => s.currentView)
 
   if (typeof currentView === 'object' && currentView.type === 'session-detail') {
-    return <SessionDetail dirName={currentView.dirName} />
+    return <SessionDetail dirName={currentView.dirName} seekTo={currentView.seekTo} />
   }
 
   return (
