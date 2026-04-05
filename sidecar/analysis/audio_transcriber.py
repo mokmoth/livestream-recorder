@@ -38,7 +38,7 @@ class AudioTranscriber:
                 self._db.set_status("audio", "done", progress=1.0)
                 return
 
-            # Fallback: segment-by-segment processing (parallel)
+            # Fallback: segment-by-segment processing
             segments = self._read_segments()
             total = len(segments)
 
@@ -46,24 +46,35 @@ class AudioTranscriber:
                 self._db.set_status("audio", "done", progress=1.0)
                 return
 
-            from concurrent.futures import ThreadPoolExecutor, as_completed
+            # Cloud ASR: parallel (3 threads). Local Whisper: serial (CPU-bound, shared model).
+            use_parallel = self._asr_mode in ("cloud", "auto") and self._asr_config.get("app_key")
 
             completed = [0]
 
-            def process_segment(idx: int, start_time: float, end_time: float, audio_bytes: bytes) -> None:
+            def process_segment(start_time: float, end_time: float, audio_bytes: bytes) -> None:
                 text, confidence, source = self._transcribe_segment(audio_bytes)
                 self._db.insert_transcript(start_time, end_time, text, confidence, source)
                 completed[0] += 1
                 self._db.set_status("audio", "running", progress=completed[0] / total)
 
-            with ThreadPoolExecutor(max_workers=3) as pool:
-                futures = [
-                    pool.submit(process_segment, i, start_time, end_time, audio_bytes)
-                    for i, (start_time, end_time, audio_bytes) in enumerate(segments)
-                ]
-                for future in as_completed(futures):
+            if use_parallel:
+                from concurrent.futures import ThreadPoolExecutor, as_completed
+                logger.info("Processing {} audio segments in parallel (cloud ASR)", total)
+                with ThreadPoolExecutor(max_workers=3) as pool:
+                    futures = [
+                        pool.submit(process_segment, start_time, end_time, audio_bytes)
+                        for start_time, end_time, audio_bytes in segments
+                    ]
+                    for future in as_completed(futures):
+                        try:
+                            future.result()
+                        except Exception as exc:
+                            logger.warning("Audio segment transcription failed: {}", exc)
+            else:
+                logger.info("Processing {} audio segments serially (local Whisper)", total)
+                for start_time, end_time, audio_bytes in segments:
                     try:
-                        future.result()
+                        process_segment(start_time, end_time, audio_bytes)
                     except Exception as exc:
                         logger.warning("Audio segment transcription failed: {}", exc)
 
