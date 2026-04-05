@@ -327,7 +327,12 @@ class SessionManager:
 
     @staticmethod
     def _get_file_size(path: str) -> int:
-        """Return file size in bytes, or 0 if the file does not exist."""
+        """Return file size in bytes. For segment patterns, sums all segments."""
+        import glob
+        if "%03d" in path or "%d" in path:
+            # Segment pattern — sum all matching files
+            pattern = path.replace("%03d", "*").replace("%d", "*")
+            return sum(os.path.getsize(f) for f in glob.glob(pattern))
         try:
             return os.path.getsize(path)
         except OSError:
