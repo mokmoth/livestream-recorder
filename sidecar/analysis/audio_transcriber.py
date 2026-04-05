@@ -38,13 +38,35 @@ class AudioTranscriber:
                 self._db.set_status("audio", "done", progress=1.0)
                 return
 
-            # Fallback: segment-by-segment processing
+            # Fallback: segment-by-segment processing (parallel)
             segments = self._read_segments()
             total = len(segments)
-            for i, (start_time, end_time, audio_bytes) in enumerate(segments):
+
+            if total == 0:
+                self._db.set_status("audio", "done", progress=1.0)
+                return
+
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+
+            completed = [0]
+
+            def process_segment(idx: int, start_time: float, end_time: float, audio_bytes: bytes) -> None:
                 text, confidence, source = self._transcribe_segment(audio_bytes)
                 self._db.insert_transcript(start_time, end_time, text, confidence, source)
-                self._db.set_status("audio", "running", progress=(i + 1) / total)
+                completed[0] += 1
+                self._db.set_status("audio", "running", progress=completed[0] / total)
+
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                futures = [
+                    pool.submit(process_segment, i, start_time, end_time, audio_bytes)
+                    for i, (start_time, end_time, audio_bytes) in enumerate(segments)
+                ]
+                for future in as_completed(futures):
+                    try:
+                        future.result()
+                    except Exception as exc:
+                        logger.warning("Audio segment transcription failed: {}", exc)
+
             self._db.set_status("audio", "done", progress=1.0)
         except Exception as exc:
             logger.error("Audio transcriber failed: {}", exc)
