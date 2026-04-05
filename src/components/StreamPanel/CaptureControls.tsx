@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { listen } from '@tauri-apps/api/event'
 import { useSessionStore } from '../../stores/sessionStore'
-import { startSession, stopSession, fetchAudioDevices } from '../../lib/api'
+import { startSession, stopSession, fetchAudioDevices, fetchStoragePath, setStoragePath as setStoragePathApi } from '../../lib/api'
 import type { RegionCoords } from '../../stores/sessionStore'
 
 const FPS_OPTIONS = [5, 15, 30] as const
@@ -102,6 +102,13 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     staleTime: 30000,
     retry: 2,
   })
+  const { data: storageInfo, refetch: refetchStorage } = useQuery({
+    queryKey: ['storage-path'],
+    queryFn: fetchStoragePath,
+    staleTime: 60000,
+    retry: 1,
+  })
+  const [storagePathInput, setStoragePathInput] = useState('')
   const [isStarting, setIsStarting] = useState(false)
   const [showTemplateEditor, setShowTemplateEditor] = useState(false)
   const [isStopping, setIsStopping] = useState(false)
@@ -244,6 +251,37 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
 
   return (
     <div className="flex flex-col gap-3">
+      {/* Storage path config */}
+      {!isRecording && (
+        <div className="flex flex-col gap-1">
+          <p className="text-xs text-gray-500">存储路径 {storageInfo ? `(剩余 ${storageInfo.free_gb} GB)` : ''}</p>
+          <div className="flex gap-1">
+            <input
+              type="text"
+              placeholder={storageInfo?.path || '默认路径'}
+              value={storagePathInput}
+              onChange={(e) => setStoragePathInput(e.target.value)}
+              className="flex-1 px-2 py-1 text-xs bg-gray-700 text-gray-100 rounded border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500"
+            />
+            <button
+              onClick={async () => {
+                if (!storagePathInput.trim()) return
+                try {
+                  await setStoragePathApi(storagePathInput.trim())
+                  refetchStorage()
+                  setStoragePathInput('')
+                } catch (e) {
+                  setError(`路径设置失败: ${e instanceof Error ? e.message : String(e)}`)
+                }
+              }}
+              className="px-2 py-1 text-xs bg-blue-600 hover:bg-blue-500 text-white rounded transition-colors"
+            >
+              设置
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Region selector and FPS row */}
       <div className="flex items-center gap-2">
         <button
