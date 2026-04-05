@@ -39,6 +39,8 @@ vi.mock('../../lib/api', () => ({
   fetchAudioDevices: vi.fn(() => Promise.resolve([{ index: 0, name: 'Default' }])),
   fetchInterrupted: vi.fn(() => Promise.resolve([])),
   dismissInterrupted: vi.fn(() => Promise.resolve({ status: 'dismissed' })),
+  fetchStoragePath: vi.fn(() => Promise.resolve({ path: '/tmp/test', free_gb: 100 })),
+  setStoragePath: vi.fn(() => Promise.resolve({ status: 'ok' })),
 }))
 
 function createWrapper() {
