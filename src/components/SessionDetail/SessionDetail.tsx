@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSessionStore } from '../../stores/sessionStore'
-import { fetchRecordingDetail, getVideoUrl, getAudioUrl } from '../../lib/api'
+import { fetchRecordingDetail, getSegmentUrl, getAudioUrl } from '../../lib/api'
 import VideoPlayer, { type VideoPlayerHandle } from './VideoPlayer'
 import Timeline from './Timeline'
 
@@ -47,18 +47,23 @@ export default function SessionDetail({ dirName, seekTo }: { dirName: string; se
       {detail && (
         <div className="flex flex-col">
           <div className="p-4 pb-0">
-            {detail.video_path ? (
-              <VideoPlayer
-                ref={playerRef}
-                videoUrl={getVideoUrl(dirName)}
-                audioUrl={detail.audio_path ? getAudioUrl(dirName) : undefined}
-                onTimeUpdate={handleTimeUpdate}
-              />
-            ) : (
+            {(() => {
+              const videoUrls = detail.video_segments?.length
+                ? detail.video_segments.map(f => getSegmentUrl(dirName, f))
+                : []
+              return videoUrls.length > 0 ? (
+                <VideoPlayer
+                  ref={playerRef}
+                  videoUrls={videoUrls}
+                  audioUrl={detail.audio_path ? getAudioUrl(dirName) : undefined}
+                  onTimeUpdate={handleTimeUpdate}
+                />
+              ) : (
               <div className="w-full h-48 bg-gray-800 rounded-lg flex items-center justify-center">
                 <p className="text-gray-500">视频文件不存在</p>
               </div>
-            )}
+            )
+            })()}
           </div>
 
           <Timeline

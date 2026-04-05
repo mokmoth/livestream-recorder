@@ -149,6 +149,7 @@ export interface RecordingDetail {
   dir_path: string
   video_path: string | null
   audio_path: string | null
+  video_segments: string[]
   transcripts: Array<{
     id: number; start_time: number; end_time: number; text: string; confidence: number; source: string
   }>
@@ -175,8 +176,43 @@ export function getVideoUrl(dirName: string): string {
   return `${SIDECAR_URL}/recordings/${dirName}/video`
 }
 
+export function getSegmentUrl(dirName: string, filename: string): string {
+  return `${SIDECAR_URL}/recordings/${dirName}/video/${filename}`
+}
+
 export function getAudioUrl(dirName: string): string {
   return `${SIDECAR_URL}/recordings/${dirName}/audio`
+}
+
+export async function fetchInterrupted(): Promise<Array<{dir_name: string; started_at: string; segments_recorded: number; config: Record<string, unknown>}>> {
+  const response = await fetch(`${SIDECAR_URL}/recordings/interrupted`).catch((err: unknown) => {
+    throw new Error(`Failed: ${err instanceof Error ? err.message : String(err)}`)
+  })
+  return handleResponse(response)
+}
+
+export async function dismissInterrupted(dirName: string): Promise<{status: string}> {
+  const response = await fetch(`${SIDECAR_URL}/recordings/${dirName}/dismiss`, { method: 'POST' }).catch((err: unknown) => {
+    throw new Error(`Failed: ${err instanceof Error ? err.message : String(err)}`)
+  })
+  return handleResponse(response)
+}
+
+export async function fetchStoragePath(): Promise<{path: string; free_gb: number}> {
+  const response = await fetch(`${SIDECAR_URL}/settings/storage-path`).catch((err: unknown) => {
+    throw new Error(`Failed: ${err instanceof Error ? err.message : String(err)}`)
+  })
+  return handleResponse(response)
+}
+
+export async function setStoragePath(path: string): Promise<{status: string}> {
+  const response = await fetch(`${SIDECAR_URL}/settings/storage-path`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path }),
+  }).catch((err: unknown) => {
+    throw new Error(`Failed: ${err instanceof Error ? err.message : String(err)}`)
+  })
+  return handleResponse(response)
 }
 
 export async function fetchRecordingDetail(dirName: string): Promise<RecordingDetail> {

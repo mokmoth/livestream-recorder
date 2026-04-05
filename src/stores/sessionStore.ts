@@ -74,6 +74,8 @@ interface SessionStore {
   setCustomPrompt: (v: string) => void
   setAutoAnalyze: (v: boolean) => void
   setPromptTemplates: (v: Record<string, string>) => void
+  storagePath: string
+  setStoragePath: (v: string) => void
   currentView: 'main' | { type: 'session-detail'; dirName: string; seekTo?: number }
   navigateTo: (view: 'main' | { type: 'session-detail'; dirName: string; seekTo?: number }) => void
 }
@@ -99,6 +101,7 @@ export const useSessionStore = create<SessionStore>()(
       customPrompt: '',
       autoAnalyze: true,
       promptTemplates: {},
+      storagePath: '',
       setRegion: (region) => set((state) => ({ ...state, region })),
       setSessionId: (sessionId) => set((state) => ({ ...state, sessionId })),
       setFps: (fps) => set((state) => ({ ...state, fps })),
@@ -117,6 +120,7 @@ export const useSessionStore = create<SessionStore>()(
       setCustomPrompt: (customPrompt) => set((state) => ({ ...state, customPrompt })),
       setAutoAnalyze: (autoAnalyze) => set((state) => ({ ...state, autoAnalyze })),
       setPromptTemplates: (promptTemplates) => set((state) => ({ ...state, promptTemplates })),
+      setStoragePath: (storagePath) => set((state) => ({ ...state, storagePath })),
       currentView: 'main' as const,
       navigateTo: (currentView) => set((state) => ({ ...state, currentView })),
     }),
@@ -138,6 +142,7 @@ export const useSessionStore = create<SessionStore>()(
         customPrompt: state.customPrompt,
         autoAnalyze: state.autoAnalyze,
         promptTemplates: state.promptTemplates,
+        storagePath: state.storagePath,
       }),
     }
   )

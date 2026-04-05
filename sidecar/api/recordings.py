@@ -169,11 +169,21 @@ async def get_recording_detail(dir_name: str) -> dict:
     audio_path = session_dir / "audio.wav"
     db_path = session_dir / "session.db"
 
+    # List video segments
+    segment_files = sorted(session_dir.glob("segment_*.mp4"))
+    if segment_files:
+        video_segments = [s.name for s in segment_files]
+    elif video_path.exists() and video_path.stat().st_size > 0:
+        video_segments = ["screen.mp4"]
+    else:
+        video_segments = []
+
     result = {
         "dir_name": dir_name,
         "dir_path": str(session_dir),
         "video_path": str(video_path) if video_path.exists() else None,
         "audio_path": str(audio_path) if audio_path.exists() else None,
+        "video_segments": video_segments,
         "transcripts": [],
         "keyframes": [],
         "danmaku": [],
@@ -210,19 +220,22 @@ async def get_keyframe_image(dir_name: str, filename: str) -> FileResponse:
     return FileResponse(str(image_path), media_type="image/png")
 
 
-@router.get("/recordings/{dir_name}/video")
-async def get_video_file(dir_name: str) -> FileResponse:
-    """Serve the session video file."""
-    from storage.file_store import get_default_base_dir
+@router.get("/recordings/{dir_name}/video/{filename}")
+async def get_video_file(dir_name: str, filename: str = "screen.mp4") -> FileResponse:
+    """Serve a video file by filename (supports segments)."""
+    from storage.file_store import get_active_base_dir
     from pathlib import Path
-
-    base_dir = Path(get_default_base_dir())
-    video_path = base_dir / dir_name / "screen.mp4"
-
+    base_dir = Path(get_active_base_dir())
+    video_path = base_dir / dir_name / filename
     if not video_path.exists():
         raise HTTPException(status_code=404, detail="Video not found")
-
     return FileResponse(str(video_path), media_type="video/mp4")
+
+
+@router.get("/recordings/{dir_name}/video")
+async def get_video_default(dir_name: str) -> FileResponse:
+    """Serve the default session video file (backward compat)."""
+    return await get_video_file(dir_name, "screen.mp4")
 
 
 @router.get("/recordings/{dir_name}/audio")
