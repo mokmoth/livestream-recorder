@@ -1,8 +1,6 @@
 """Session lifecycle manager: per-session state machine with capture orchestration."""
 
 import os
-import subprocess
-import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -190,9 +188,6 @@ class SessionManager:
         if updated.orchestrator is not None:
             updated.orchestrator.stop()
 
-        # Merge video + audio into a single file (background, non-blocking)
-        self._merge_av(record.video_path, record.audio_path)
-
         # Transition to idle
         idle = _SessionRecord(
             session_id=record.session_id,
@@ -268,43 +263,6 @@ class SessionManager:
             error_message=error_msg,
         )
         self._sessions[session_id] = error_record
-
-    @staticmethod
-    def _merge_av(video_path: str, audio_path: str) -> None:
-        """Merge video + audio into a single file in background thread."""
-        if not os.path.exists(video_path) or not os.path.exists(audio_path):
-            return
-        if os.path.getsize(video_path) == 0 or os.path.getsize(audio_path) == 0:
-            return
-
-        merged_path = video_path.replace(".mp4", "_merged.mp4")
-
-        def merge() -> None:
-            try:
-                result = subprocess.run(
-                    ["ffmpeg", "-y", "-loglevel", "error",
-                     "-i", video_path, "-i", audio_path,
-                     "-c:v", "copy", "-c:a", "aac", "-shortest",
-                     merged_path],
-                    capture_output=True, text=True, timeout=300,
-                )
-                if result.returncode == 0 and os.path.exists(merged_path):
-                    # Replace original with merged version
-                    os.replace(merged_path, video_path)
-                    logger.info("Video+audio merged: {}", video_path)
-                else:
-                    logger.warning("AV merge failed (code {}): {}", result.returncode, result.stderr[-200:])
-                    if os.path.exists(merged_path):
-                        os.unlink(merged_path)
-            except Exception as exc:
-                logger.warning("AV merge error: {}", exc)
-                if os.path.exists(merged_path):
-                    try:
-                        os.unlink(merged_path)
-                    except OSError:
-                        pass
-
-        threading.Thread(target=merge, daemon=True, name="AVMerge").start()
 
     def _generate_session_id(self) -> str:
         """Generate a unique session ID using timestamp + UUID fragment."""

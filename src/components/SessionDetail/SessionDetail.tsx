@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSessionStore } from '../../stores/sessionStore'
-import { fetchRecordingDetail, getVideoUrl } from '../../lib/api'
+import { fetchRecordingDetail, getVideoUrl, getAudioUrl } from '../../lib/api'
 import VideoPlayer, { type VideoPlayerHandle } from './VideoPlayer'
 import Timeline from './Timeline'
 
@@ -45,6 +45,7 @@ export default function SessionDetail({ dirName }: { dirName: string }) {
               <VideoPlayer
                 ref={playerRef}
                 videoUrl={getVideoUrl(dirName)}
+                audioUrl={detail.audio_path ? getAudioUrl(dirName) : undefined}
                 onTimeUpdate={handleTimeUpdate}
               />
             ) : (

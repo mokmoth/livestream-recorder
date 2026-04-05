@@ -148,6 +148,7 @@ export interface RecordingDetail {
   dir_name: string
   dir_path: string
   video_path: string | null
+  audio_path: string | null
   transcripts: Array<{
     id: number; start_time: number; end_time: number; text: string; confidence: number; source: string
   }>
@@ -172,6 +173,10 @@ export function getKeyframeUrl(dirName: string, imagePath: string): string {
 
 export function getVideoUrl(dirName: string): string {
   return `${SIDECAR_URL}/recordings/${dirName}/video`
+}
+
+export function getAudioUrl(dirName: string): string {
+  return `${SIDECAR_URL}/recordings/${dirName}/audio`
 }
 
 export async function fetchRecordingDetail(dirName: string): Promise<RecordingDetail> {

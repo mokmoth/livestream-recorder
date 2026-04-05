@@ -74,12 +74,14 @@ async def get_recording_detail(dir_name: str) -> dict:
         raise HTTPException(status_code=404, detail=f"Recording '{dir_name}' not found")
 
     video_path = session_dir / "screen.mp4"
+    audio_path = session_dir / "audio.wav"
     db_path = session_dir / "session.db"
 
     result = {
         "dir_name": dir_name,
         "dir_path": str(session_dir),
         "video_path": str(video_path) if video_path.exists() else None,
+        "audio_path": str(audio_path) if audio_path.exists() else None,
         "transcripts": [],
         "keyframes": [],
         "danmaku": [],
@@ -129,3 +131,18 @@ async def get_video_file(dir_name: str) -> FileResponse:
         raise HTTPException(status_code=404, detail="Video not found")
 
     return FileResponse(str(video_path), media_type="video/mp4")
+
+
+@router.get("/recordings/{dir_name}/audio")
+async def get_audio_file(dir_name: str) -> FileResponse:
+    """Serve the session audio file."""
+    from storage.file_store import get_default_base_dir
+    from pathlib import Path
+
+    base_dir = Path(get_default_base_dir())
+    audio_path = base_dir / dir_name / "audio.wav"
+
+    if not audio_path.exists():
+        raise HTTPException(status_code=404, detail="Audio not found")
+
+    return FileResponse(str(audio_path), media_type="audio/wav")
