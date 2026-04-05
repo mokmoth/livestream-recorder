@@ -18,7 +18,8 @@ from analysis.storage import ExtractionDB
 class ContentAnalyzer:
     def __init__(self, db: ExtractionDB, session_dir: str, cloud_client: CloudAPIClient,
                  content_type: str = "auto", custom_prompt: str = "",
-                 prompt_template: Optional[str] = None, window_seconds: float = 300.0) -> None:
+                 prompt_template: Optional[str] = None, window_seconds: float = 300.0,
+                 max_workers: int = 3) -> None:
         self._db = db
         self._session_dir = session_dir
         self._cloud = cloud_client
@@ -26,6 +27,7 @@ class ContentAnalyzer:
         self._custom_prompt = custom_prompt
         self._prompt_template = prompt_template
         self._window_seconds = window_seconds
+        self._max_workers = max_workers
 
     def analyze(self) -> None:
         self._db.clear_analysis()
@@ -44,10 +46,13 @@ class ContentAnalyzer:
                                             prompt_template=template, status="done")
                 return
 
-            segment_summaries = []
-            segment_errors = 0
-            for i, seg in enumerate(segments):
-                logger.info("Analyzing segment {}/{} [{}-{}]", i+1, len(segments),
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+
+            segment_summaries = [""] * len(segments)
+
+            def analyze_one(idx_seg):
+                idx, seg = idx_seg
+                logger.info("Analyzing segment {}/{} [{}-{}]", idx+1, len(segments),
                             format_time_display(seg["start_time"]), format_time_display(seg["end_time"]))
                 try:
                     result = self._analyze_segment(seg, template)
@@ -58,21 +63,41 @@ class ContentAnalyzer:
                         events=json.dumps(result.get("events", []), ensure_ascii=False),
                         content_type=resolved_type,
                     )
-                    segment_summaries.append(result.get("summary", ""))
+                    return idx, result.get("summary", ""), None
                 except Exception as exc:
-                    logger.error("Segment analysis failed: {}", exc)
-                    segment_errors += 1
+                    logger.error("Segment {} analysis failed: {}", idx+1, exc)
                     self._db.insert_analysis_segment(
                         start_time=seg["start_time"], end_time=seg["end_time"],
                         summary=f"分析失败: {exc}", key_info="[]", events="[]",
                         content_type=resolved_type, status="error",
                     )
+                    return idx, "", exc
 
-            all_failed = segment_errors == len(segments)
-            final_status = "error" if all_failed else "done"
-            full_summary = self._generate_full_summary(segment_summaries) if not all_failed else None
-            self._db.set_analysis_meta(content_type=resolved_type, full_summary=full_summary,
-                                        prompt_template=template, status=final_status)
+            with ThreadPoolExecutor(max_workers=self._max_workers) as pool:
+                futures = [pool.submit(analyze_one, (i, seg)) for i, seg in enumerate(segments)]
+                for future in as_completed(futures):
+                    idx, summary, error = future.result()
+                    segment_summaries[idx] = summary
+
+            # Generate full summary from successful segments
+            valid_summaries = [s for s in segment_summaries if s and "分析失败" not in s]
+            full_summary = self._generate_full_summary(valid_summaries)
+
+            # Check for partial failures
+            all_segs = self._db.query_analysis_segments(0.0, 999999.0)
+            error_count = sum(1 for s in all_segs if s["status"] == "error")
+            all_failed = error_count == len(all_segs)
+            if all_failed:
+                final_status = "error"
+            elif error_count > 0:
+                final_status = "partial"
+            else:
+                final_status = "done"
+
+            self._db.set_analysis_meta(
+                content_type=resolved_type, full_summary=full_summary,
+                prompt_template=template, status=final_status,
+            )
             try:
                 generate_report(self._db, self._session_dir)
             except Exception as exc:
