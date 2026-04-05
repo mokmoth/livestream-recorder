@@ -1,4 +1,6 @@
 #!/bin/bash
-SIDECAR_DIR="/Users/ricelin/Projects/livestream-recorder/sidecar"
-cd "$SIDECAR_DIR"
-exec /opt/homebrew/bin/python3.11 main.py 2>&1 | tee /tmp/sidecar.log
+DIR="$(cd "$(dirname "$0")" && pwd)"
+BUNDLE="$(cd "$DIR/sidecar-bundle" && pwd)"
+export PATH="$BUNDLE:$PATH"
+export HF_HUB_CACHE="$BUNDLE/whisper-models"
+exec "$BUNDLE/sidecar" "$@"
