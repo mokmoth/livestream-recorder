@@ -19,7 +19,12 @@ async def get_path() -> dict:
 @router.post("/storage-path")
 async def set_path(request: dict) -> dict:
     path = request.get("path", "")
-    if not path or not os.path.isdir(path):
+    # Empty path = reset to default
+    if not path:
+        set_storage_path("")
+        default_path = get_storage_path()
+        return {"path": default_path, "status": "ok"}
+    if not os.path.isdir(path):
         raise HTTPException(status_code=400, detail="Directory does not exist")
     test_file = os.path.join(path, ".write_test")
     try:

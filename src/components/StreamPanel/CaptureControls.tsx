@@ -274,6 +274,19 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
             >
               更改目录
             </button>
+            <button
+              onClick={async () => {
+                try {
+                  await setStoragePathApi('')
+                  refetchStorage()
+                } catch (e) {
+                  setError(`重置失败: ${e instanceof Error ? e.message : String(e)}`)
+                }
+              }}
+              className="px-2 py-0.5 text-xs text-gray-500 hover:text-gray-300 transition-colors"
+            >
+              重置
+            </button>
           </div>
           <p className="text-xs text-gray-400 truncate" title={storageInfo?.path}>
             {storageInfo?.path || '加载中...'}
