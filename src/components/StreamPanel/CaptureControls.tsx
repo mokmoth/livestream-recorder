@@ -108,7 +108,6 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
     staleTime: 60000,
     retry: 1,
   })
-  const [storagePathInput, setStoragePathInput] = useState('')
   const [isStarting, setIsStarting] = useState(false)
   const [showTemplateEditor, setShowTemplateEditor] = useState(false)
   const [isStopping, setIsStopping] = useState(false)
@@ -254,31 +253,31 @@ export default function CaptureControls({ isRecording }: CaptureControlsProps) {
       {/* Storage path config */}
       {!isRecording && (
         <div className="flex flex-col gap-1">
-          <p className="text-xs text-gray-500">存储路径 {storageInfo ? `(剩余 ${storageInfo.free_gb} GB)` : ''}</p>
-          <div className="flex gap-1">
-            <input
-              type="text"
-              placeholder={storageInfo?.path || '默认路径'}
-              value={storagePathInput}
-              onChange={(e) => setStoragePathInput(e.target.value)}
-              className="flex-1 px-2 py-1 text-xs bg-gray-700 text-gray-100 rounded border border-gray-600 placeholder-gray-500 focus:outline-none focus:border-blue-500"
-            />
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-gray-500">
+              存储路径 {storageInfo ? `(剩余 ${storageInfo.free_gb} GB)` : ''}
+            </p>
             <button
               onClick={async () => {
-                if (!storagePathInput.trim()) return
                 try {
-                  await setStoragePathApi(storagePathInput.trim())
-                  refetchStorage()
-                  setStoragePathInput('')
+                  const { open } = await import('@tauri-apps/plugin-dialog')
+                  const selected = await open({ directory: true, title: '选择录制存储目录' })
+                  if (selected) {
+                    await setStoragePathApi(selected as string)
+                    refetchStorage()
+                  }
                 } catch (e) {
                   setError(`路径设置失败: ${e instanceof Error ? e.message : String(e)}`)
                 }
               }}
-              className="px-2 py-1 text-xs bg-blue-600 hover:bg-blue-500 text-white rounded transition-colors"
+              className="px-2 py-0.5 text-xs text-blue-400 hover:text-blue-300 transition-colors"
             >
-              设置
+              更改目录
             </button>
           </div>
+          <p className="text-xs text-gray-400 truncate" title={storageInfo?.path}>
+            {storageInfo?.path || '加载中...'}
+          </p>
         </div>
       )}
 
