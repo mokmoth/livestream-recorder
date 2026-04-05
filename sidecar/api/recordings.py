@@ -1,6 +1,7 @@
 """FastAPI router for listing completed recordings."""
 
 import os
+import sqlite3
 import threading
 
 from fastapi import APIRouter, HTTPException
@@ -59,6 +60,53 @@ async def analyze_recording(request: dict) -> dict:
 
     threading.Thread(target=run, daemon=True, name="ManualAnalysis").start()
     return {"status": "started"}
+
+
+def _search_sessions(base_dir: str, query: str) -> list[dict]:
+    """Search all session DBs for matching text."""
+    from pathlib import Path
+    base = Path(base_dir)
+    if not base.exists():
+        return []
+    results = []
+    query_lower = query.lower()
+    for child in sorted(base.iterdir(), reverse=True):
+        if not child.is_dir():
+            continue
+        db_path = child / "session.db"
+        if not db_path.exists():
+            continue
+        try:
+            conn = sqlite3.connect(str(db_path))
+            conn.row_factory = sqlite3.Row
+            matches = []
+            for row in conn.execute("SELECT start_time, end_time, text FROM transcripts WHERE text != ''"):
+                if query_lower in row["text"].lower():
+                    matches.append({"source": "transcript", "timestamp": row["start_time"], "end_time": row["end_time"], "text": row["text"]})
+            for row in conn.execute("SELECT timestamp, ocr_text FROM keyframes WHERE ocr_text IS NOT NULL AND ocr_text != ''"):
+                if query_lower in row["ocr_text"].lower():
+                    matches.append({"source": "ocr", "timestamp": row["timestamp"], "text": row["ocr_text"][:200]})
+            try:
+                for row in conn.execute("SELECT start_time, end_time, summary, key_info FROM analysis_segments WHERE status='done'"):
+                    if query_lower in (row["summary"] + " " + row["key_info"]).lower():
+                        matches.append({"source": "analysis", "timestamp": row["start_time"], "end_time": row["end_time"], "text": row["summary"][:200]})
+            except sqlite3.OperationalError:
+                pass
+            conn.close()
+            if matches:
+                results.append({"dir_name": child.name, "matches": matches})
+        except Exception:
+            continue
+    return results
+
+
+@router.get("/recordings/search")
+async def search_recordings(q: str = "") -> dict:
+    """Search across all recordings for matching text."""
+    if not q.strip():
+        return {"query": q, "results": []}
+    from storage.file_store import get_default_base_dir
+    return {"query": q, "results": _search_sessions(get_default_base_dir(), q.strip())}
 
 
 @router.get("/recordings/{dir_name}/detail")
