@@ -109,6 +109,50 @@ async def search_recordings(q: str = "") -> dict:
     return {"query": q, "results": _search_sessions(get_default_base_dir(), q.strip())}
 
 
+@router.get("/recordings/interrupted")
+async def get_interrupted() -> list[dict]:
+    """List sessions with recording.lock files (interrupted recordings)."""
+    from storage.file_store import get_active_base_dir
+    from pathlib import Path
+    import json as _json
+
+    base = Path(get_active_base_dir())
+    if not base.exists():
+        return []
+
+    interrupted = []
+    for child in sorted(base.iterdir(), reverse=True):
+        if not child.is_dir():
+            continue
+        lock = child / "recording.lock"
+        if lock.exists():
+            try:
+                data = _json.loads(lock.read_text())
+                segments = len(list(child.glob("segment_*.mp4")))
+                interrupted.append({
+                    "dir_name": child.name,
+                    "config": data.get("config", {}),
+                    "started_at": data.get("started_at", ""),
+                    "segments_recorded": segments,
+                })
+            except Exception:
+                continue
+    return interrupted
+
+
+@router.post("/recordings/{dir_name}/dismiss")
+async def dismiss_interrupted(dir_name: str) -> dict:
+    """Remove lock file, keep existing data."""
+    from storage.file_store import get_active_base_dir
+    from pathlib import Path
+
+    base = Path(get_active_base_dir())
+    lock = base / dir_name / "recording.lock"
+    if lock.exists():
+        lock.unlink()
+    return {"status": "dismissed"}
+
+
 @router.get("/recordings/{dir_name}/detail")
 async def get_recording_detail(dir_name: str) -> dict:
     """Return all extraction and analysis data for a recording."""
