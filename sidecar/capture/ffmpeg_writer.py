@@ -20,26 +20,48 @@ class FFmpegWriter:
         writer.close()
     """
 
-    def __init__(self, output_path: str, fps: int, width: int, height: int) -> None:
+    def __init__(self, output_path: str, fps: int, width: int, height: int, segment_duration: int = 0) -> None:
         """
         Initialize and launch the FFmpeg encoder subprocess.
 
         Args:
-            output_path: Destination MP4 file path.
+            output_path: Destination MP4 file path (or segment pattern like segment_%03d.mp4).
             fps: Frames per second for the output video.
             width: Frame width in pixels.
             height: Frame height in pixels.
+            segment_duration: If > 0, use FFmpeg segment mode with this duration in seconds.
+                              output_path must contain a %03d pattern (e.g. segment_%03d.mp4).
         """
         self._output_path = output_path
         self._fps = fps
         self._width = width
         self._height = height
         self._closed = False
+        self._segment_duration = segment_duration
 
         # libx264 requires even width and height — pad if needed
         pad_w = width + (width % 2)
         pad_h = height + (height % 2)
         needs_pad = pad_w != width or pad_h != height
+
+        # Build output portion of args (single file vs segment mode)
+        if segment_duration > 0:
+            output_args = [
+                "-f", "segment",
+                "-segment_time", str(segment_duration),
+                "-reset_timestamps", "1",
+                output_path,
+            ]
+        else:
+            output_args = [output_path]
+
+        # Force keyframes at segment boundaries when using segment mode so the
+        # muxer can split cleanly.  GOP = fps * segment_duration.
+        keyframe_args = (
+            ["-g", str(fps * segment_duration), "-force_key_frames", f"expr:gte(t,n_forced*{segment_duration})"]
+            if segment_duration > 0
+            else []
+        )
 
         ffmpeg_args = [
             "ffmpeg",
@@ -56,7 +78,8 @@ class FFmpegWriter:
             "-pix_fmt", "yuv420p",            # H.264 requires planar YUV
             "-preset", "ultrafast",           # Minimize encoding latency
             "-crf", "23",                     # Reasonable quality
-            output_path,
+            *keyframe_args,
+            *output_args,
         ]
 
         self._proc = subprocess.Popen(

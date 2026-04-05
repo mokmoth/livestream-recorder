@@ -74,7 +74,7 @@ class SessionManager:
         session_dir = get_session_dir(base_dir, alias=config.alias)
         session_dir_str = str(session_dir)
 
-        video_path = str(session_dir / "screen.mp4")
+        video_path = str(session_dir / "segment_%03d.mp4")
         audio_path = str(session_dir / "audio.wav")
 
         session_start = time.monotonic()
@@ -89,6 +89,7 @@ class SessionManager:
             fps=config.fps,
             width=region["width"],
             height=region["height"],
+            segment_duration=300,  # 5 minute segments
         )
 
         def on_capture_error(error_msg: str) -> None:
@@ -142,6 +143,18 @@ class SessionManager:
             orchestrator=orchestrator,
         )
         self._sessions[session_id] = record
+
+        # Create lock file for crash recovery
+        import json as _json
+        from datetime import datetime, timezone
+        os.makedirs(session_dir_str, exist_ok=True)
+        lock_path = os.path.join(session_dir_str, "recording.lock")
+        with open(lock_path, "w") as f:
+            _json.dump({
+                "config": config.model_dump(),
+                "started_at": datetime.now(timezone.utc).isoformat(),
+            }, f)
+
         return self._to_status(record)
 
     def stop_session(self, session_id: str) -> SessionStatus:
@@ -203,6 +216,12 @@ class SessionManager:
             orchestrator=None,
         )
         self._sessions[session_id] = idle
+
+        # Remove lock file (recording ended normally)
+        lock_path = os.path.join(record.session_dir, "recording.lock")
+        if os.path.exists(lock_path):
+            os.unlink(lock_path)
+
         return self._to_status(idle)
 
     def get_status(self, session_id: str) -> SessionStatus:
@@ -263,6 +282,10 @@ class SessionManager:
             error_message=error_msg,
         )
         self._sessions[session_id] = error_record
+
+        lock_path = os.path.join(record.session_dir, "recording.lock")
+        if os.path.exists(lock_path):
+            os.unlink(lock_path)
 
     def _generate_session_id(self) -> str:
         """Generate a unique session ID using timestamp + UUID fragment."""
