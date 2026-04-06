@@ -153,6 +153,22 @@ async def dismiss_interrupted(dir_name: str) -> dict:
     return {"status": "dismissed"}
 
 
+@router.delete("/recordings/{dir_name}")
+async def delete_recording(dir_name: str) -> dict:
+    """Delete a recording directory and all its data."""
+    from storage.file_store import get_active_base_dir
+    from pathlib import Path
+    import shutil
+
+    base = Path(get_active_base_dir())
+    session_dir = base / dir_name
+    if not session_dir.exists():
+        raise HTTPException(status_code=404, detail=f"Recording '{dir_name}' not found")
+
+    shutil.rmtree(str(session_dir))
+    return {"status": "deleted", "dir_name": dir_name}
+
+
 @router.get("/recordings/{dir_name}/detail")
 async def get_recording_detail(dir_name: str) -> dict:
     """Return all extraction and analysis data for a recording."""

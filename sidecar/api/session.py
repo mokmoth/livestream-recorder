@@ -9,7 +9,7 @@ from pydantic import BaseModel as PydanticBaseModel
 
 from analysis.storage import ExtractionDB
 from capture.session_manager import _session_manager
-from models.session import SessionConfig, SessionStatus
+from models.session import SessionConfig, SessionState, SessionStatus
 
 router = APIRouter(prefix="/session", tags=["session"])
 
@@ -164,3 +164,20 @@ async def get_analysis(session_id: str) -> dict:
                 "report_path": report_path if os.path.exists(report_path) else None}
     finally:
         db.close()
+
+
+@router.get("/current")
+async def get_current_session() -> dict:
+    """Get current recording status without needing session_id."""
+    for sid, record in _session_manager._sessions.items():
+        if record.state == SessionState.recording:
+            status = _session_manager.get_status(sid)
+            return {
+                "recording": True,
+                "session_id": sid,
+                "state": status.state.value,
+                "duration_seconds": status.duration_seconds,
+                "file_size_bytes": status.file_size_bytes,
+                "cpu_percent": status.cpu_percent,
+            }
+    return {"recording": False}
