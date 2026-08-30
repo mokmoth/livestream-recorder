@@ -25,6 +25,11 @@ python3.11 -m PyInstaller main.py \
   > /dev/null 2>&1
 cd "$PROJECT_ROOT"
 
+# Preserve the license and notice files supplied by every installed Python
+# distribution. PyInstaller does not reliably copy dist-info license metadata.
+python3.11 scripts/collect-python-licenses.py \
+  src-tauri/binaries/sidecar-build/sidecar/third-party-licenses/python
+
 # Step 2: Add FFmpeg and its non-system dylibs to the bundle
 echo "[2/5] Bundling FFmpeg..."
 FFMPEG_SRC="${FFMPEG_SRC:-/opt/homebrew/bin/ffmpeg}"

@@ -6,6 +6,12 @@ remain the property of their respective copyright holders and are provided
 under the licenses listed below. They are separate programs and libraries; no
 ownership of them is claimed by Livestream Recorder.
 
+The packaged Python sidecar also contains native libraries supplied by Python
+wheels. Their upstream license and notice files are preserved under
+`sidecar-build/sidecar/third-party-licenses/python/`; see
+`docs/macos-dylib-audit.md` for the complete audit result and unresolved release
+blockers.
+
 ## Packaged FFmpeg closure
 
 | Packaged files | Component and version | License | License copy |
@@ -42,7 +48,8 @@ available from the following locations:
   `a31699c6a89806b74b0151e5e6a7df65de4b49050482fe5ebf8a4379d7af8f29`;
   Homebrew's exact build recipe and two applied patches are recorded at
   [`ea07757ef4bcf86b5c31e7684f1e0c42b01691a2`](https://github.com/Homebrew/homebrew-core/blob/ea07757ef4bcf86b5c31e7684f1e0c42b01691a2/Formula/x/x265.rb)
-- [LAME 3.100](https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz)
+- [LAME 3.100](https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz), SHA-256
+  `ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e`
 - [libvpx 1.16.0](https://github.com/webmproject/libvpx/archive/refs/tags/v1.16.0.tar.gz)
 - [SVT-AV1 4.1.0](https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.1.0/SVT-AV1-v4.1.0.tar.bz2)
 - [dav1d 1.5.3](https://code.videolan.org/videolan/dav1d/-/archive/1.5.3/dav1d-1.5.3.tar.bz2)
@@ -65,6 +72,10 @@ the project owner must obtain jurisdiction-appropriate legal review of patent
 and commercial-distribution obligations, publish the corresponding-source
 archive described above, and preserve these notices and license texts in every
 `.app`, DMG, and zip artifact.
+
+In addition, the PyAV and opencv-python-headless wheel findings in
+`docs/macos-dylib-audit.md` must be resolved. Until then, the macOS artifacts
+are test candidates only and must not be released or otherwise distributed.
 
 This notice records technical provenance and license metadata; it is not legal
 advice.
