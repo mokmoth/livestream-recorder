@@ -8,6 +8,11 @@ cd "$PROJECT_ROOT"
 
 echo "=== Building LiveStream Recorder ==="
 
+# Fail before packaging if a downloaded challenge page or other invalid content
+# has been committed in place of a third-party license.
+echo "[preflight] Validating third-party license files..."
+python3 scripts/validate-license-files.py LICENSES
+
 # Step 1: Build sidecar with PyInstaller
 echo "[1/5] Building sidecar binary..."
 cd sidecar

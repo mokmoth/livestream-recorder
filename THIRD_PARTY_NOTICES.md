@@ -43,7 +43,7 @@ available from the following locations:
 
 - [FFmpeg 8.1](https://ffmpeg.org/releases/ffmpeg-8.1.tar.xz), SHA-256
   `b072aed6871998cce9b36e7774033105ca29e33632be5b6347f3206898e0756a`
-- [x264 at `b35605ace3ddf7c1a5d67a2eb553f034aef41d55`](https://code.videolan.org/videolan/x264/-/archive/b35605ace3ddf7c1a5d67a2eb553f034aef41d55/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz)
+- [x264 at `b35605ace3ddf7c1a5d67a2eb553f034aef41d55`](https://github.com/mirror/x264/archive/b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz)
 - [x265 4.1](https://bitbucket.org/multicoreware/x265_git/downloads/x265_4.1.tar.gz), SHA-256
   `a31699c6a89806b74b0151e5e6a7df65de4b49050482fe5ebf8a4379d7af8f29`;
   Homebrew's exact build recipe and two applied patches are recorded at
@@ -52,7 +52,7 @@ available from the following locations:
   `ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e`
 - [libvpx 1.16.0](https://github.com/webmproject/libvpx/archive/refs/tags/v1.16.0.tar.gz)
 - [SVT-AV1 4.1.0](https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.1.0/SVT-AV1-v4.1.0.tar.bz2)
-- [dav1d 1.5.3](https://code.videolan.org/videolan/dav1d/-/archive/1.5.3/dav1d-1.5.3.tar.bz2)
+- [dav1d 1.5.3](https://github.com/videolan/dav1d/archive/refs/tags/1.5.3.tar.gz)
 - [Opus 1.6.1](https://ftp.osuosl.org/pub/xiph/releases/opus/opus-1.6.1.tar.gz)
 - [OpenSSL 3.6.2](https://github.com/openssl/openssl/releases/download/openssl-3.6.2/openssl-3.6.2.tar.gz)
 

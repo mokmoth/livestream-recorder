@@ -1,0 +1,3 @@
+# Preserve verbatim upstream license formatting while validating authenticity
+# with scripts/validate-license-files.py.
+LICENSES/*.txt -whitespace
