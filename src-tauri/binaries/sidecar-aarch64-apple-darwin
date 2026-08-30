@@ -1,6 +1,16 @@
 #!/bin/bash
 DIR="$(cd "$(dirname "$0")" && pwd)"
-BUNDLE="$(cd "$DIR/sidecar-bundle" && pwd)"
+PACKAGED_BUNDLE="$DIR/../Resources/sidecar-build/sidecar"
+
+if [ -x "$PACKAGED_BUNDLE/sidecar" ]; then
+  BUNDLE="$PACKAGED_BUNDLE"
+elif [ -e "$DIR/sidecar-bundle" ]; then
+  BUNDLE="$(cd "$DIR/sidecar-bundle" && pwd)"
+else
+  echo "Unable to locate the sidecar bundle next to $0" >&2
+  exit 1
+fi
+
 export PATH="$BUNDLE:$PATH"
 export HF_HUB_CACHE="$BUNDLE/whisper-models"
 exec "$BUNDLE/sidecar" "$@"
