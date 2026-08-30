@@ -58,6 +58,8 @@ echo "Copying sidecar bundle into .app..."
 rm -rf "$APP_PATH/Contents/MacOS/sidecar-build"
 rm -rf "$APP_PATH/Contents/Resources/sidecar-build"
 cp -a src-tauri/binaries/sidecar-build "$APP_PATH/Contents/Resources/sidecar-build"
+cp THIRD_PARTY_NOTICES.md "$APP_PATH/Contents/Resources/THIRD_PARTY_NOTICES.md"
+cp -a LICENSES "$APP_PATH/Contents/Resources/LICENSES"
 "$PROJECT_ROOT/scripts/sign-macos-app.sh" "$APP_PATH"
 
 # Re-create .dmg with the complete .app
