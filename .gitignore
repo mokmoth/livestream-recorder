@@ -26,5 +26,16 @@ dist-ssr
 # Python
 __pycache__/
 *.pyc
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
 sidecar/build/
 sidecar/dist/
+
+# Local recordings and generated application bundles
+recordings/
+src-tauri/binaries/sidecar-build/
+*.app/
+*.dmg
